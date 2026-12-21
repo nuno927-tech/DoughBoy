@@ -118,6 +118,8 @@
   .app{display:flex;flex-direction:column;gap:6px;background:var(--paper);border:1px solid var(--rule);border-radius:16px;padding:18px 20px}
   .app .brand{font-size:2rem}
   .links{display:flex;flex-wrap:wrap;gap:8px 18px}
+  .app-head{display:flex;align-items:center;gap:14px}
+  .app-icon{width:72px;height:72px;border-radius:16px;flex:none}
 </style>
 </head>
 <body>
@@ -135,7 +137,7 @@
       </div>
     </div>
     <div class="app">
-      <p class="brand">GT Drift</p>
+      <div class="app-head"><img class="app-icon" src="gtdrift/icon.png" alt="GT Drift app icon" width="72" height="72"><p class="brand">GT Drift</p></div>
       <p>A top-down RC drift racing game for Android: earn licenses, win cups on indoor and outdoor tracks, tune your car and race your friends in party races.</p>
       <div class="links">
         <a href="gtdrift/privacy.html">Privacy policy</a>
