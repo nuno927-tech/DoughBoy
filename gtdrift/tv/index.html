@@ -122,23 +122,108 @@
   #results .racer .t { font-family: Audiowide; font-size: 24px; color: #ffffffcc; }
   #results .racer.gold { border-color: var(--yellow); }
   #results .checker { bottom: 0; height: 18px; background-size: 18px 18px; }
+
+  /* ---- Modern GT look (same kit as the app since 1.8.73: lib/ui/gt_modern.dart).
+     Near-black room, one red glow, a faded checker from the top right, clear
+     glass cards, one gold (#FFC530); a gold edge only on the card that matters. */
+  :root { --gold: #ffc530; --yellow: #ffc530; --ink: #1a0b00; --night: #0a0a0d; --edge: rgba(255,255,255,.13);
+    --t2: rgba(255,255,255,.7); --t3: rgba(255,255,255,.5); }
+  html, body { background: var(--night); }
+  .room, #idle.room, #lobby.room { background:
+      radial-gradient(ellipse 36% 62% at var(--gx, 30%) var(--gy, 55%), rgba(225,30,40,.5) 0%, rgba(150,12,20,.22) 50%, rgba(120,8,14,0) 100%),
+      radial-gradient(ellipse 75% 30% at 80% 0%, rgba(255,197,48,.15) 0%, rgba(255,197,48,0) 80%),
+      var(--night); }
+  .room::before { content: ''; position: absolute; inset: 0 0 45% 0; pointer-events: none;
+    background: repeating-conic-gradient(rgba(255,255,255,.07) 0 25%, transparent 0 50%) 0 0 / 60px 60px;
+    -webkit-mask-image: linear-gradient(200deg, #000 0%, transparent 42%); mask-image: linear-gradient(200deg, #000 0%, transparent 42%); }
+  .checker { display: none; }
+  .glass { background: linear-gradient(135deg, rgba(255,255,255,.11), rgba(255,255,255,.04)); border: 1px solid var(--edge); }
+  .hero { background: linear-gradient(135deg, rgba(32,16,20,.94), rgba(16,12,16,.94)); border: 1.5px solid rgba(255,197,48,.85);
+    box-shadow: 0 0 34px rgba(227,36,43,.45); }
+  .goldword { background: linear-gradient(180deg, #fff4b0 0%, #ffd43b 40%, #f5a90f 75%, #ffc21f 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; }
+  .bars { display: flex; gap: 10px; margin-top: 10px; }
+  .bars i { display: block; height: 7px; border-radius: 4px; }
+  .bars i:first-child { width: 110px; background: var(--gold); }
+  .bars i:last-child { width: 46px; background: #e3242b; }
+
+  #idle { --gx: 50%; --gy: 45%; }
+  #idle .logo b { background: linear-gradient(180deg, #fff4b0 0%, #ffd43b 40%, #f5a90f 75%, #ffc21f 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none;
+    filter: drop-shadow(0 10px 24px rgba(0,0,0,.6)); }
+  #idle .logo span { text-shadow: 0 10px 24px rgba(0,0,0,.6); }
+  #idle .wait { color: var(--t2); }
+
+  #lobby { --gx: 72%; --gy: 40%; }
+  #lobby .head { top: 26px; display: block; }
+  #lobby .head .gt { font-size: 60px; line-height: 1; }
+  #lobby .head .tag { position: absolute; left: 0; top: 92px; font-size: 22px; color: var(--t2); letter-spacing: 2px; }
+  #lobby .head .bars { position: absolute; left: 4px; top: 70px; margin: 0; }
+  #lobby .trackbox { border-radius: 20px; }
+  #lobby .trackbox, #lobby .trackbox.hero { border: 1.5px solid rgba(255,197,48,.85); box-shadow: 0 0 40px rgba(227,36,43,.5); }
+  #lobby .trackname .gt { font-size: 50px; }
+  .chip { background: linear-gradient(135deg, rgba(255,255,255,.11), rgba(255,255,255,.04)); border: 1px solid var(--edge);
+    border-radius: 999px; padding: 6px 16px; color: #fff; }
+  .chip.on { border-color: var(--edge); color: #fff; }
+  .chip.on::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--gold);
+    margin-right: 9px; vertical-align: 2px; }
+  .chip.off { color: var(--t3); }
+  .chip.now { background: linear-gradient(180deg, #ffe27a, #ffc530 55%, #f5a90f); color: var(--ink); border-color: transparent; }
+  .racer { background: linear-gradient(135deg, rgba(255,255,255,.11), rgba(255,255,255,.04)); border: 1px solid var(--edge); border-radius: 14px; }
+  .racer .bar { width: 6px; border-radius: 3px; margin: 10px 0 10px 8px; }
+  .pro { color: var(--ink); background: linear-gradient(180deg, #ffe27a, #ffc530 55%, #f5a90f); border-radius: 999px; padding: 2px 10px; }
+  #chat { background: linear-gradient(135deg, rgba(255,255,255,.09), rgba(255,255,255,.03)); border: 1px solid var(--edge); }
+  #chat .ttl { color: #fff; }
+  #chat .empty { color: var(--t3); }
+  #lobby .hint { color: var(--t3); }
+
+  #tower { width: 300px; }
+  #tower .top { background: rgba(21,21,27,.86); border: 1px solid var(--edge); border-bottom: none; border-radius: 14px 14px 0 0; padding: 10px 16px 8px; }
+  #tower .top .gt { color: #fff; }
+  #tower .top .lap { color: var(--gold); }
+  #rows { background: rgba(10,10,13,.8); border: 1px solid var(--edge); border-top: none; border-radius: 0 0 14px 14px; }
+  .row { border-top: 1px solid rgba(255,255,255,.07); }
+  .row .c { width: 6px; }
+  .row.first .p { background: none; color: var(--gold); }
+  .row.first .nm { color: var(--gold); }
+  .row.first { background: linear-gradient(90deg, rgba(255,197,48,.16), rgba(255,197,48,0)); }
+  #clock, #trackchip { background: rgba(21,21,27,.86); border: 1px solid var(--edge); border-radius: 14px; }
+  #trackchip { border-left: 1px solid var(--edge); }
+  #trackchip::before { content: ''; display: inline-block; width: 26px; height: 6px; border-radius: 3px; background: var(--gold);
+    margin-right: 12px; vertical-align: 8px; box-shadow: 32px 0 0 -0px transparent; }
+  #count b { text-shadow: 0 14px 40px rgba(0,0,0,.75); }
+  #count b.go { background: linear-gradient(180deg, #fff4b0 0%, #ffd43b 40%, #f5a90f 75%, #ffc21f 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(0 14px 30px rgba(0,0,0,.7)); }
+  #count .sub { color: var(--gold); }
+  #count.dim { background: radial-gradient(ellipse at 50% 50%, rgba(10,10,13,.88) 0%, rgba(10,10,13,.72) 60%, rgba(10,10,13,.55) 100%); }
+
+  #results { --gx: 50%; --gy: 35%; background-color: transparent; }
+  #results.room { background:
+      radial-gradient(ellipse 36% 62% at 50% 35%, rgba(225,30,40,.5) 0%, rgba(150,12,20,.22) 50%, rgba(120,8,14,0) 100%),
+      rgba(10,10,13,.96); }
+  #results .win .gt { color: #fff; text-shadow: none; filter: drop-shadow(0 10px 24px rgba(0,0,0,.6)); }
+  #results .win .who { font-family: Kanit; font-style: italic; color: var(--gold) !important; }
+  #results .win .bars { justify-content: center; }
+  #results .racer.gold { border: 1.5px solid rgba(255,197,48,.85); background: linear-gradient(90deg, rgba(255,197,48,.18), rgba(255,197,48,.04)); }
+  #results .racer.gold .p, #results .racer.gold .nm { color: var(--gold); }
+  #results .racer .p { color: var(--t2); }
 </style>
 </head>
 <body>
 <div id="stage">
-  <div id="idle" class="screen">
+  <div id="idle" class="screen room">
     <div class="logo"><b>GT</b><span>DRIFT</span></div>
     <div class="wait">Waiting for the host's phone...</div>
     <div id="size" class="num"></div>
     <div class="checker"></div>
   </div>
 
-  <div id="lobby" class="screen hidden">
-    <div class="head"><div class="gt">Party on TV</div><div class="tag" id="lobbyTag"></div></div>
+  <div id="lobby" class="screen room hidden">
+    <div class="head"><div class="gt">Party on the <span class="goldword">TV</span></div><div class="bars"><i></i><i></i></div><div class="tag" id="lobbyTag"></div></div>
     <div class="roster" id="roster"></div>
     <div id="chat"><div class="ttl gt">Paddock Chat</div><div id="chatLines"><div class="empty">Say hi from your phone!</div></div></div>
     <div id="series"><div class="chips" id="seriesChips"></div></div>
-    <div class="trackbox"><img id="lobbyTrack" alt=""></div>
+    <div class="trackbox hero"><img id="lobbyTrack" alt=""></div>
     <div class="trackname"><div class="gt" id="lobbyTrackName"></div><div class="chips" id="lobbyChips"></div></div>
     <div class="hint">Everyone drives on their own phone. Watch the TV!</div>
     <div class="checker"></div>
@@ -153,8 +238,8 @@
     <div id="trackchip" class="gt"></div>
   </div>
 
-  <div id="results" class="screen hidden">
-    <div class="win"><div class="gt" id="winTitle">WINNER!</div><div class="who" id="winName"></div><img id="winCar" alt=""></div>
+  <div id="results" class="screen room hidden">
+    <div class="win"><div class="gt" id="winTitle">RACE <span class="goldword">WINNER</span></div><div class="bars"><i></i><i></i></div><div class="who" id="winName"></div><img id="winCar" alt=""></div>
     <div class="list" id="resList"></div>
     <div class="checker"></div>
   </div>
