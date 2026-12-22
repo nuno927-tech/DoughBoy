@@ -45,10 +45,30 @@
   #lobby .trackbox { position: absolute; right: 60px; top: 150px; width: 820px; height: 461px; border-radius: 22px;
     overflow: hidden; border: 3px solid #ffffff40; box-shadow: 0 20px 60px #000a; background: #0008; }
   #lobby .trackbox img { width: 100%; height: 100%; object-fit: cover; }
-  #lobby .trackname { position: absolute; right: 60px; top: 630px; width: 820px; }
+  #lobby .trackname { position: absolute; right: 60px; top: 626px; width: 820px; }
   #lobby .trackname .gt { font-size: 54px; }
   #lobby .trackname .meta { font-size: 26px; color: #ffffffcc; margin-top: 4px; }
-  #lobby .roster { position: absolute; left: 60px; top: 150px; width: 620px; display: grid; grid-template-columns: 1fr; gap: 12px; }
+  #lobby .roster { position: absolute; left: 60px; top: 150px; width: 620px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  #lobby .roster .racer { height: 62px; gap: 10px; }
+  #lobby .roster .racer img { width: 62px; height: 51px; }
+  #lobby .roster .racer .nm { font-size: 24px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+  .chip { font-size: 21px; padding: 6px 14px; border-radius: 10px; background: #0c0d12d9; border: 1px solid #ffffff2e; white-space: nowrap; }
+  .chip.on { border-color: var(--yellow); color: var(--yellow); }
+  .chip.off { color: #ffffff80; }
+  .chip.now { background: var(--yellow); color: #1c1300; border-color: var(--yellow); }
+  #series { position: absolute; right: 60px; top: 24px; width: 820px; }
+  #series .chips { justify-content: flex-end; margin-top: 0; }
+  #series .chip { font-size: 18px; padding: 4px 11px; }
+  #chat { position: absolute; left: 60px; top: 446px; width: 620px; height: 360px; border-radius: 18px;
+    background: #0c0d12b3; border: 1px solid #ffffff26; padding: 14px 18px; overflow: hidden; }
+  #chat .ttl { font-size: 26px; color: var(--yellow); margin-bottom: 8px; }
+  #chat .ln { display: flex; align-items: center; gap: 12px; height: 50px; font-size: 26px; animation: chatIn .35s ease-out; }
+  #chat .ln .who { white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+  #chat .ln .say { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #chat .ln img { width: 46px; height: 46px; }
+  #chat .empty { font-size: 22px; color: #ffffff70; }
+  @keyframes chatIn { from { transform: translateY(16px); opacity: 0; } to { transform: none; opacity: 1; } }
   .racer { display: flex; align-items: center; gap: 16px; height: 70px; padding: 0 18px 0 0; border-radius: 14px;
     background: linear-gradient(#1e2029, #0c0d12); border: 1px solid #ffffff26; overflow: hidden; }
   .racer .bar { width: 10px; align-self: stretch; }
@@ -56,7 +76,7 @@
   .racer .nm { font-size: 30px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pro { font-family: Kanit; font-size: 18px; color: #1c1300; background: linear-gradient(#ffeb7a, #ffb81c);
     padding: 2px 9px; border-radius: 6px; }
-  #lobby .hint { position: absolute; left: 60px; bottom: 56px; font-size: 26px; color: #ffffffaa; }
+  #lobby .hint { position: absolute; right: 60px; bottom: 40px; font-size: 22px; color: #ffffffaa; }
   #lobby .checker { bottom: 0; height: 18px; background-size: 18px 18px; }
 
   /* race */
@@ -78,7 +98,12 @@
     border-radius: 12px; border: 1px solid #ffffff26; }
   #trackchip { position: absolute; right: 22px; bottom: 18px; font-size: 26px; background: #0c0d12d9; padding: 6px 16px;
     border-radius: 12px; border-left: 6px solid var(--yellow); }
-  #count { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+  #count { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 5; }
+  #count.dim { background: radial-gradient(ellipse at 50% 50%, #000c 0%, #0009 60%, #0006 100%); }
+  #count b.lobby { font-size: 300px; }
+  #count .sub { position: absolute; top: 640px; left: 0; right: 0; text-align: center; font-family: Kanit; font-size: 56px; color: var(--yellow); text-shadow: 0 6px 0 #0008; }
+  #probe { position: fixed; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; visibility: hidden; }
+  #size { position: absolute; right: 18px; bottom: 34px; font-size: 16px; color: #ffffff55; }
   #count b { font-family: Kanit; font-size: 360px; color: #fff; text-shadow: 0 12px 0 #0008, 0 0 60px #000; }
   #count b.go { color: var(--yellow); }
   #count b.pop { animation: pop .9s ease-out forwards; }
@@ -104,14 +129,17 @@
   <div id="idle" class="screen">
     <div class="logo"><b>GT</b><span>DRIFT</span></div>
     <div class="wait">Waiting for the host's phone...</div>
+    <div id="size" class="num"></div>
     <div class="checker"></div>
   </div>
 
   <div id="lobby" class="screen hidden">
     <div class="head"><div class="gt">Party on TV</div><div class="tag" id="lobbyTag"></div></div>
     <div class="roster" id="roster"></div>
+    <div id="chat"><div class="ttl gt">Paddock Chat</div><div id="chatLines"><div class="empty">Say hi from your phone!</div></div></div>
+    <div id="series"><div class="chips" id="seriesChips"></div></div>
     <div class="trackbox"><img id="lobbyTrack" alt=""></div>
-    <div class="trackname"><div class="gt" id="lobbyTrackName"></div><div class="meta" id="lobbyMeta"></div></div>
+    <div class="trackname"><div class="gt" id="lobbyTrackName"></div><div class="chips" id="lobbyChips"></div></div>
     <div class="hint">Everyone drives on their own phone. Watch the TV!</div>
     <div class="checker"></div>
   </div>
@@ -123,7 +151,6 @@
     <div id="tower"><div class="top"><div class="gt" id="modeName">RACE</div><div class="lap num" id="lapText"></div></div><div id="rows"></div></div>
     <div id="clock" class="num">0:00.0</div>
     <div id="trackchip" class="gt"></div>
-    <div id="count"></div>
   </div>
 
   <div id="results" class="screen hidden">
@@ -131,7 +158,10 @@
     <div class="list" id="resList"></div>
     <div class="checker"></div>
   </div>
+  <div id="count"></div>
 </div>
+<div id="probe"></div>
+<audio id="music" loop preload="auto"></audio>
 
 <script>
 'use strict';
@@ -140,9 +170,24 @@ const W = 1600, H = 900;
 const $ = (id) => document.getElementById(id);
 const stage = $('stage');
 
+// The screen's size in CSS pixels. Some TVs report a wrong size at start
+// (Nuno's Sony showed the page about 1.6x too big), so take the smallest
+// size any of the ways gives and look again every second.
+function screenSize() {
+  const r = $('probe').getBoundingClientRect();
+  const ws = [r.width, document.documentElement.clientWidth, innerWidth].filter((v) => v > 0);
+  const hs = [r.height, document.documentElement.clientHeight, innerHeight].filter((v) => v > 0);
+  return [ws.length ? Math.min(...ws) : W, hs.length ? Math.min(...hs) : H];
+}
+let fitted = '';
 function fit() {
-  const k = Math.min(innerWidth / W, innerHeight / H);
-  stage.style.transform = `translate(${(innerWidth - W * k) / 2}px, ${(innerHeight - H * k) / 2}px) scale(${k})`;
+  const [vw, vh] = screenSize();
+  const key = vw + 'x' + vh;
+  if (key === fitted) return;
+  fitted = key;
+  const k = Math.min(vw / W, vh / H);
+  stage.style.transform = `translate(${(vw - W * k) / 2}px, ${(vh - H * k) / 2}px) scale(${k})`;
+  $('size').textContent = `${Math.round(vw)}x${Math.round(vh)} @${(devicePixelRatio || 1).toFixed(2)}`;
   // Draw the moving layers at the screen's real size.
   for (const id of ['skids', 'cars']) {
     const c = $(id);
@@ -152,6 +197,7 @@ function fit() {
 }
 let redrawSkids = false;
 addEventListener('resize', fit);
+setInterval(fit, 1000);
 
 function show(name) {
   for (const s of ['idle', 'lobby', 'race', 'results']) $(s).classList.toggle('hidden', s !== name);
@@ -185,11 +231,26 @@ function imgSrc(key, el) { whenImg(key, (img) => { el.src = img.src; }); }
 
 // ------------------------------------------------------------------ lobby
 const modeNames = { classic: 'RACE', comboRun: 'COMBO RUN', gymkhana: 'GYMKHANA', checkpointRush: 'CHECKPOINT RUSH' };
+function chip(text, cls) { return `<span class="chip ${cls || ''}">${esc(text)}</span>`; }
+let lobbyTrack = '';
 function onLobby(m) {
   show('lobby');
   $('lobbyTag').textContent = m.series ? `SERIES RACE ${m.series[0]} OF ${m.series[1]}` : '';
   $('lobbyTrackName').textContent = m.track || '';
-  $('lobbyMeta').textContent = `${modeNames[m.mode] || 'RACE'}  ·  ${m.laps} LAP${m.laps === 1 ? '' : 'S'}  ·  ${m.out ? 'OUTDOOR' : 'INDOOR'}`;
+  const laps = `${m.laps} LAP${m.laps === 1 ? '' : 'S'}`;
+  $('lobbyChips').innerHTML = [
+    chip(modeNames[m.mode] || String(m.mode || 'RACE').toUpperCase(), 'on'),
+    chip(laps, 'on'),
+    chip(m.out ? 'OUTDOOR' : 'INDOOR'),
+    chip(m.hz ? 'HAZARDS ON' : 'HAZARDS OFF', m.hz ? 'on' : 'off'),
+    chip(m.eq ? 'EQUAL CARS' : 'OWN UPGRADES', m.eq ? 'on' : ''),
+    m.gc ? chip('GHOST CARS', 'on') : '',
+  ].join('');
+  const tracks = m.tracks || [];
+  $('seriesChips').innerHTML = tracks.map((t, i) =>
+    chip(`${i + 1}. ${t}`, m.series && i === m.series[0] - 1 ? 'now' : '')).join('');
+  // The picture of a track that changed is wrong until the new one comes.
+  if (m.track !== lobbyTrack) { lobbyTrack = m.track; if (!m.img) $('lobbyTrack').style.opacity = 0.25; }
   const roster = $('roster');
   roster.innerHTML = '';
   for (const p of (m.players || []).slice(0, 8)) {
@@ -199,7 +260,30 @@ function onLobby(m) {
     imgSrc(p.img, d.querySelector('img'));
     roster.appendChild(d);
   }
-  if (m.img) imgSrc(m.img, $('lobbyTrack'));
+  if (m.img) setTrackImg(m.img);
+}
+function setTrackImg(key) {
+  whenImg(key, (img) => { const el = $('lobbyTrack'); el.src = img.src; el.style.opacity = 1; });
+}
+
+function onChat(m) {
+  const box = $('chatLines');
+  const lines = (m.lines || []).slice(-5);
+  if (!lines.length) { box.innerHTML = '<div class="empty">Say hi from your phone!</div>'; return; }
+  // Only a new last line slides in.
+  const sig = JSON.stringify(lines[lines.length - 1]) + lines.length;
+  const fresh = sig !== box.dataset.sig;
+  box.dataset.sig = sig;
+  box.innerHTML = '';
+  lines.forEach((l, i) => {
+    const d = document.createElement('div');
+    d.className = 'ln';
+    if (!fresh || i < lines.length - 1) d.style.animation = 'none';
+    d.innerHTML = `<span class="who" style="color:${safeColor(l.c)}">${esc(l.n)}</span>` +
+      (l.img ? '<img alt="">' : `<span class="say">${esc(l.txt || '')}</span>`);
+    if (l.img) imgSrc(l.img, d.querySelector('img'));
+    box.appendChild(d);
+  });
 }
 
 // ------------------------------------------------------------------- race
@@ -220,7 +304,8 @@ function onRace(m) {
   $('trackchip').textContent = m.track + (m.series ? `  ·  RACE ${m.series[0]}/${m.series[1]}` : '');
   $('lapText').textContent = `LAP 1/${m.laps}`;
   $('clock').textContent = '0:00.0';
-  $('count').innerHTML = '';
+  if ($('count').querySelector('.lobby')) clearCount();
+  for (const k in emotes) delete emotes[k];
   const tc = $('track').getContext('2d');
   tc.fillStyle = '#000'; tc.fillRect(0, 0, W, H);
   whenImg(m.img, (img) => { tc.drawImage(img, 0, 0, W, H); });
@@ -265,11 +350,72 @@ function onBoard(m) {
   $('lapText').textContent = `LAP ${leaderLap}/${m.laps}`;
 }
 
+function clearCount() { $('count').innerHTML = ''; $('count').classList.remove('dim'); }
+// The lights before the race (over the track, or over whatever is up).
 function onCount(m) {
   const box = $('count');
+  box.classList.remove('dim');
   if (m.n < 0) { box.innerHTML = ''; return; }
   box.innerHTML = `<b class="pop ${m.n === 0 ? 'go' : ''}">${m.n === 0 ? 'GO!' : m.n}</b>`;
 }
+// The host tapped start in the lobby: 5, 4 ... 1 (0 = stopped or done).
+function onLobbyCount(m) {
+  const box = $('count');
+  if (!(m.n > 0)) { clearCount(); return; }
+  box.classList.add('dim');
+  box.innerHTML = `<b class="pop lobby">${m.n | 0}</b><div class="sub">GET READY!</div>`;
+}
+
+// ------------------------------------------------------------------ music
+const songs = ['party', 'race', 'race2', 'race3', 'race4', 'race5'];
+let song = '';
+function onMusic(m) {
+  const a = $('music');
+  const s = songs.includes(m.s) ? m.s : (String(m.s || '').startsWith('race') ? 'race' : '');
+  if (!s) { a.pause(); song = ''; return; }
+  if (s === song && !a.paused) return;
+  song = s;
+  a.src = `music/${s}.ogg`;
+  a.volume = 0.7;
+  a.play().catch(() => {});
+}
+
+// ----------------------------------------------------------------- emotes
+const emotes = {};    // car id -> { img, w, c, t0 }
+function onEmote(m) {
+  emotes[m.id] = { img: m.img, w: String(m.w || '').slice(0, 14), c: safeColor(m.c), t0: performance.now() };
+}
+const EMOTE_S = 2.6;
+function drawEmote(ctx, e, x, y, now) {
+  const age = (now - e.t0) / 1000;
+  if (age > EMOTE_S) return false;
+  const pop = age < 0.28 ? easeOutBack(age / 0.28) : 1;
+  const fade = age > EMOTE_S - 0.4 ? Math.max(0, (EMOTE_S - age) / 0.4) : 1;
+  ctx.save();
+  ctx.translate(x, y - 14 * (age / EMOTE_S));
+  ctx.scale(pop * 1.5, pop * 1.5);
+  ctx.globalAlpha = fade;
+  ctx.font = '15px Kanit';
+  const tw = ctx.measureText(e.w).width;
+  const h = 26, dot = 22, w = dot + 6 + tw + 12;
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  roundRect(ctx, -w / 2, -h - 6, w, h, 13); ctx.fill();
+  ctx.fillStyle = '#fff';
+  roundRect(ctx, -w / 2, -h - 8, w, h, 13); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-5, -9); ctx.lineTo(5, -9); ctx.lineTo(0, -1); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = e.c; ctx.lineWidth = 2;
+  roundRect(ctx, -w / 2, -h - 8, w, h, 13); ctx.stroke();
+  const img = images[e.img];
+  const ix = -w / 2 + 3, iy = -h - 8 + (h - dot) / 2;
+  if (img) ctx.drawImage(img, ix, iy, dot, dot);
+  else { ctx.fillStyle = e.c; ctx.beginPath(); ctx.arc(ix + dot / 2, iy + dot / 2, dot / 2, 0, Math.PI * 2); ctx.fill(); }
+  ctx.fillStyle = '#14161a';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.fillText(e.w, ix + dot + 6, -h / 2 - 7);
+  ctx.restore();
+  return true;
+}
+function easeOutBack(t) { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); }
 
 function fmtTime(ms) {
   if (ms < 0) return '';
@@ -418,6 +564,13 @@ function draw(now) {
     ctx.fillStyle = lum(info.c) > 0.6 ? '#111' : '#fff';
     ctx.fillText(name, c.x, y + 1);
   }
+  // Emotes over the name tags.
+  for (const id in emotes) {
+    const c = cars[id];
+    if (!c || !drawEmote(ctx, emotes[id], c.x, c.y - ch * 0.75 - 18, now)) {
+      if (!c || (now - emotes[id].t0) / 1000 > EMOTE_S) delete emotes[id];
+    }
+  }
 }
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -441,12 +594,16 @@ function feed(m) {
     case 'hello': if (!race) show('idle'); break;
     case 'img': onImg(m); break;
     case 'lobby': race = null; onLobby(m); break;
+    case 'chat': onChat(m); break;
+    case 'lcd': onLobbyCount(m); break;
+    case 'music': onMusic(m); break;
+    case 'emo': onEmote(m); break;
     case 'race': onRace(m); break;
     case 'f': onFrame(m); break;
     case 'b': onBoard(m); break;
     case 'cd': onCount(m); break;
     case 'end': onEnd(m); break;
-    case 'bye': race = null; show('idle'); break;
+    case 'bye': race = null; clearCount(); onMusic({}); show('idle'); break;
   }
 }
 window.gtTv = { feed, images };
@@ -472,7 +629,7 @@ if (/[?&]dev\b/.test(location.search)) {
     });
     // Everyone left: back to the waiting screen.
     ctx.addEventListener(cast.framework.system.EventType.SENDER_DISCONNECTED, () => {
-      if (ctx.getSenders().length === 0) { race = null; show('idle'); }
+      if (ctx.getSenders().length === 0) { race = null; clearCount(); onMusic({}); show('idle'); }
     });
     ctx.start(opts);
   };
