@@ -374,7 +374,10 @@ function onChat(m) {
 // ------------------------------------------------------------------- race
 let race = null;          // the race setup
 let snaps = [];           // recent car frames, oldest first
-const DELAY = 110;        // ms behind the newest frame, to smooth gaps
+// Drawn this far behind the newest frame, to smooth gaps. The phone sends
+// 30 frames a second, so 50 ms is about one and a half frames (it was 110
+// at 15 a second). A late frame is guessed ahead from the last two.
+const DELAY = 50, AHEAD = 90;
 const fx = [];            // smoke and sparks
 const last = {};          // last drawn spot per car, for skid marks
 
@@ -413,7 +416,7 @@ function onFrame(m) {
   const cars = {};
   for (const a of m.c) cars[a[0]] = { x: a[1] / 10, y: a[2] / 10, a: a[3] / 1000, f: a[4] };
   snaps.push({ t: performance.now(), cars });
-  if (snaps.length > 30) snaps.shift();
+  if (snaps.length > 60) snaps.shift();
   const s = m.rt / 10, min = Math.floor(s / 60), sec = s - min * 60;
   $('clock').textContent = `${min}:${sec < 10 ? '0' : ''}${sec.toFixed(1)}`;
 }
@@ -547,7 +550,19 @@ function carsAt(now) {
   if (!snaps.length) return null;
   const t = now - DELAY;
   let a = snaps[0], b = snaps[snaps.length - 1];
-  if (t >= b.t) return b.cars;
+  if (t >= b.t) {
+    // Late: carry on the way the cars were going, a little.
+    const p = snaps.length > 1 ? snaps[snaps.length - 2] : null;
+    if (!p || b.t - p.t <= 0) return b.cars;
+    const k = Math.min(t - b.t, AHEAD) / (b.t - p.t);
+    const out = {};
+    for (const id in b.cars) {
+      const q = b.cars[id], o = p.cars[id];
+      if (!o || (q.f & 8) || Math.hypot(q.x - o.x, q.y - o.y) > 80) { out[id] = q; continue; }
+      out[id] = { x: q.x + (q.x - o.x) * k, y: q.y + (q.y - o.y) * k, a: lerpAngle(q.a, q.a + (q.a - o.a), k), f: q.f };
+    }
+    return out;
+  }
   for (let i = snaps.length - 1; i > 0; i--) {
     if (snaps[i - 1].t <= t) { a = snaps[i - 1]; b = snaps[i]; break; }
   }
