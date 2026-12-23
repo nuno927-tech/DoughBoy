@@ -124,7 +124,8 @@ void main() {
   e = mix(e, clamp(e * base * max(vB.w, 1.), 0., 1.), step(.5, vB.w));
   c = mix(c, e, fr);
   float ndh = max(0., dot(n, normalize(l + v)));
-  float s = vA.z * pow(ndh, vA.w) + vB.z * .7 * pow(ndh, vA.w * 6.);
+  float s1 = pow(ndh, vA.w), s3 = s1 * s1 * s1;
+  float s = vA.z * s1 + vB.z * .7 * s3 * s3;
   c += s * uKeyC;
   // A sweep of light across the car, as in the garage after fitting a part.
   if (uGleam.w > 0.) {
@@ -179,7 +180,29 @@ void main() {
 const BLOW_F = `
 precision highp float; varying vec2 vU; uniform sampler2D uTex;
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-void main() { gl_FragColor = vec4(texture2D(uTex, vU).rgb + (h(gl_FragCoord.xy) - .5) / 160., 1.); }`;
+void main() { gl_FragColor = vec4(texture2D(uTex, vU).rgb + (h(gl_FragCoord.xy) - .5) / 160., 0.); }`;
+// The small scene, enlarged to the whole canvas.
+const DERIV = '#extension GL_OES_standard_derivatives : enable\n';
+const GROW_F = `
+precision highp float; varying vec2 vU; uniform sampler2D uTex;
+void main() { gl_FragColor = vec4(texture2D(uTex, vU).rgb, 1.); }`;
+// A picture's fine lines on top of the enlarged scene (see Stage.end): the
+// picture less its blurred copy, where nothing stands in front of it.
+const FINE_V = `
+attribute vec3 aP; attribute vec2 aU; uniform mat4 uVP; varying vec2 vU; varying vec4 vS;
+void main() { vU = aU; gl_Position = vS = uVP * vec4(aP, 1.); }`;
+const FINE_F = `
+precision highp float; varying vec2 vU; varying vec4 vS; uniform sampler2D uTex, uLo, uLow; uniform vec4 uCol, uSheen;
+void main() {
+  vec4 l = texture2D(uLow, vS.xy / vS.w * .5 + .5), a = texture2D(uTex, vU) * uCol, b = texture2D(uLo, vU) * uCol;
+  if (uSheen.w > 0.) { // the same light runs over the sharp one and the blurred one
+    float q = (vU.x + vU.y * uSheen.z - uSheen.x) / uSheen.y; vec3 s = uSheen.w * exp(-q * q) * vec3(1., .97, .88);
+    a.rgb = min(a.rgb + a.a * s, 1.); b.rgb = min(b.rgb + b.a * s, 1.);
+  }
+  vec3 g = l.rgb - b.rgb, d = clamp(g / max(1. - b.a, .25), 0., 1.); // what shows through at its edges
+  g = max(g, 0.) * smoothstep(.93, 1., l.rgb); // a glow in front that is as bright as can be hides dark lines too
+  gl_FragColor = vec4(l.rgb + (a.rgb - b.rgb - (a.a - b.a) * d + g) * (1. - l.a), 1.);
+}`;
 // Sprites that move by themselves: kind 0 a firework, 1 sparks, 2 tyre smoke.
 const MOVE_V = `
 attribute vec2 aP; attribute vec4 aD, aE; attribute float aF;
@@ -242,10 +265,10 @@ void main() {
   gl_FragColor = vec4(c * a, a);
 }`;
 const CONF_V = `
-attribute vec2 aP; attribute vec4 aR, aQ; uniform mat4 uVP; uniform vec4 uT; uniform vec3 uO, uD; uniform vec4 uS; uniform vec4 uF; uniform vec3 uC[6];
-varying vec4 vC;
+attribute vec2 aP; attribute vec4 aR, aQ; uniform mat4 uVP; uniform vec4 uT; uniform vec3 uO, uD; uniform vec4 uS; uniform vec4 uF; uniform vec3 uC[6]; uniform vec3 uFl;
+varying vec4 vC; varying float vM; varying vec2 vP;
 void main() {
-  float age, y0; vec3 p;
+  float age, y0; vec3 p; vP = aP;
   float spin = aQ.z * 6.28;
   if (uT.y < .5) { // a cannon
     age = uT.x - aQ.w * uT.z;
@@ -263,7 +286,7 @@ void main() {
     p = vec3(uO.x + (aR.x - .5) * uD.x, uO.y - mod(fall, uD.y), uO.z + (aR.z - .5) * uD.z);
     p.x += sin(age * (1.2 + 1.6 * aQ.y) + spin) * 14.;
   }
-  float on = step(0., age) * step(age, uT.w);
+  float on = step(0., age) * step(age, uT.w) * step(uF.z, p.y);
   float a1 = age * (3. + 6. * aQ.y) + spin, a2 = age * (2. + 5. * aQ.x) + spin * 1.7;
   float ca = cos(a1), sa = sin(a1), cb = cos(a2), sb = sin(a2);
   vec2 c = aP * uF.x * (.7 + .6 * aR.y) * on;
@@ -274,10 +297,17 @@ void main() {
   vec3 col = uC[0];
   if (i == 1) col = uC[1]; else if (i == 2) col = uC[2]; else if (i == 3) col = uC[3]; else if (i == 4) col = uC[4]; else if (i == 5) col = uC[5];
   float glint = pow(face, 24.) * .75;
-  vC = vec4(col * (.42 + .62 * face) + glint, 1.) * uF.y * clamp((uT.w - age) * 1.2, 0., 1.);
+  vC = vec4(col * (.42 + .62 * face) + glint + uFl, 1.) * uF.y * clamp((uT.w - age) * 1.2, 0., 1.);
   gl_Position = uVP * vec4(p + o, 1.);
+  vM = step(uF.w, gl_Position.w); // further away than the car
 }`;
-const CONF_F = `precision mediump float; varying vec4 vC; void main() { gl_FragColor = vC; }`;
+const CONF_F = `
+precision highp float; varying vec4 vC; varying float vM; varying vec2 vP; uniform sampler2D uLow; uniform vec3 uPix;
+void main() {
+  float a = vM > .5 ? 1. - texture2D(uLow, gl_FragCoord.xy * uPix.xy).a : 1.;
+  vec2 e = (1. - abs(vP)) / max(fwidth(vP), vec2(.0001)); // pixels to its edge
+  gl_FragColor = vC * a * mix(1., clamp(min(e.x, e.y) + .5, 0., 1.), uPix.z);
+}`;
 
 // --------------------------------------------------------------- stage
 const MAT = [
@@ -293,26 +323,35 @@ const FULL = new Float32Array([-1, -1, 0, 0, 0, 1, -1, 0, 1, 0, 1, 1, 0, 1, 1, -
 
 class Stage {
   // art: the ready-made pictures (podium.js loads them).
-  constructor(canvas, art, { keep = false } = {}) {
+  // one: with WebGL 1 only.
+  constructor(canvas, art, { keep = false, one = false } = {}) {
     this.cv = canvas; this.art = art; this.own = [];
-    const gl = this.gl = canvas.getContext('webgl', { alpha: false, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: keep, powerPreference: 'high-performance' });
+    // WebGL 2 can smooth the edges of the small scene alone (see size), which
+    // is lighter. With WebGL 1 the whole canvas is smoothed.
+    const o = { premultipliedAlpha: true, preserveDrawingBuffer: keep, powerPreference: 'high-performance' };
+    let gl = one ? null : canvas.getContext('webgl2', { ...o, alpha: false, antialias: false });
+    this.two = !!gl;
+    if (!gl) gl = canvas.getContext('webgl', { ...o, alpha: true, antialias: true });
+    this.gl = gl;
     if (!gl) throw new Error('no webgl');
-    if (!gl.getExtension('OES_standard_derivatives')) throw new Error('no derivatives');
+    if (!this.two && !gl.getExtension('OES_standard_derivatives')) throw new Error('no derivatives');
     const p = (v, f) => this.prog(v, f);
     this.solid = p(SOLID_V, SOLID_F);
     this.decal = p(QUAD_V, DECAL_F);
     this.sprite = p(SPRITE_V, SPRITE_F);
     this.backP = p(QUAD_V, BACK_F);
-    this.floorP = p(QUAD_V, '#extension GL_OES_standard_derivatives : enable\n' + FLOOR_F);
-    this.conf = p(CONF_V, CONF_F);
+    this.floorP = p(QUAD_V, DERIV + FLOOR_F);
+    this.conf = p(CONF_V, DERIV + CONF_F);
     this.blow = p(QUAD_V, BLOW_F);
+    this.growP = p(QUAD_V, GROW_F);
+    this.fineP = p(FINE_V, FINE_F);
     this.moveP = p(MOVE_V, SPRITE_F);
     // The backdrop's small picture.
-    const bt = this.backT = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, bt);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 480, 270, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    const bt = this.backT = this.blank(480, 270);
     this.backFb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.backFb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, bt, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.lowT = this.blank(1, 1); this.fine = []; this.bits = []; this.mid = [0, 0, 0]; this.ground = 0;
+    this.size(canvas.width, canvas.height);
     this.fxK = 1; // less than 1 on slow TVs: fewer bits in the air
     this.quadB = gl.createBuffer();
     this.sprB = gl.createBuffer();
@@ -331,11 +370,54 @@ class Stage {
       rim2: V.unit([-.6, .35, -.7]), rim2C: [0, 0, 0], warm: [0, 0, 0], lit: 1, env: 1, glow: 1,
     };
     gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.over();
     gl.depthFunc(gl.LEQUAL);
   }
+  // ------------------------------------------------------------ the sizes
+  // On a slow TV the scene is drawn small, in a corner of the canvas. end()
+  // then enlarges it smoothly over the whole canvas (left to itself the TV
+  // does that in hard blocks) and brings back at full sharpness what people
+  // look at: the confetti and every picture that has a blurred copy (.lo).
+  // The small scene only holds the blurred copy, so the fine lines are added
+  // on top and a glow in front of the words stays. The small scene's alpha
+  // tells where something is in front: 0 nothing, 1 a car.
+  size(w, h) {
+    const gl = this.gl;
+    this.w = w; this.h = h; this.grow = this.two || w < this.cv.width;
+    const [a, b] = this.grow ? [w, h] : [1, 1];
+    if (this.lowT.w === a) return;
+    gl.bindTexture(gl.TEXTURE_2D, this.lowT); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, a, b, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); this.lowT.w = a;
+    if (this.two) { // the scene is drawn into sceneFb, four points to a pixel, and boiled down into lowT
+      const n = Math.min(4, (gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA8, gl.SAMPLES) || [0])[0] || 0);
+      this.sceneFb ||= gl.createFramebuffer(); this.lowFb ||= gl.createFramebuffer(); this.rbs ||= [gl.createRenderbuffer(), gl.createRenderbuffer()];
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.sceneFb);
+      for (const [i, f, at] of [[0, gl.RGBA8, gl.COLOR_ATTACHMENT0], [1, gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]]) {
+        gl.bindRenderbuffer(gl.RENDERBUFFER, this.rbs[i]); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, f, a, b); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, this.rbs[i]);
+      }
+      const bad = gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE && !gl.isContextLost();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.lowFb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.lowT, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      if (bad) throw new Error('no scene buffer');
+    }
+  }
+  blank(w, h) {
+    const gl = this.gl, t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    t.w = w; return t;
+  }
+  // How a new pixel mixes with what is there: over it, by its alpha. In the
+  // alpha itself: over() adds up what is in front, see() keeps it, open()
+  // says that nothing is.
+  over() { const gl = this.gl; gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
+  see() { const gl = this.gl; gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); }
+  open() { const gl = this.gl; gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ZERO); }
   prog(vs, fs) {
     const gl = this.gl, p = gl.createProgram();
+    if (this.two) { // the same words in WebGL 2's own dialect
+      vs = '#version 300 es\n#define attribute in\n#define varying out\n' + vs;
+      fs = '#version 300 es\nout highp vec4 oC;\n#define varying in\n#define texture2D texture\n#define gl_FragColor oC\n' + fs.replace(DERIV, '');
+    }
     for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
       const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o);
       if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o) + s.slice(0, 200));
@@ -363,10 +445,12 @@ class Stage {
   mine(o) { this.own.push(o); return o; }
   free() {
     const gl = this.gl;
-    for (const o of this.own) { if (o instanceof WebGLTexture) gl.deleteTexture(o); else if (o instanceof WebGLBuffer) gl.deleteBuffer(o); else { gl.deleteBuffer(o.vb); gl.deleteBuffer(o.ib); } }
+    for (const o of this.own) { if (o instanceof WebGLTexture) { gl.deleteTexture(o); if (o.lo) gl.deleteTexture(o.lo); } else if (o instanceof WebGLBuffer) gl.deleteBuffer(o); else { gl.deleteBuffer(o.vb); gl.deleteBuffer(o.ib); } }
     this.own = [];
   }
-  tex(src, { mip = false, premul = true } = {}) {
+  // page: about how wide it is on the 1920 wide page. Then it stays sharp on
+  // slow TVs too: it gets a blurred copy (see size).
+  tex(src, { mip = false, premul = true, page = 0 } = {}) {
     const gl = this.gl, t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premul);
@@ -382,10 +466,17 @@ class Stage {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     t.w = w; t.h = h;
+    if (page) { // blurred so softly that the small scene can hold it without a trace
+      const at = (img, k) => { const [c, g] = canvas(Math.max(4, Math.round(w * k)), Math.max(4, Math.round(h * k))); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height); return c; };
+      const lo = at(at(src, page / 9 / w), page / 4 / w), g = lo.getContext('2d');
+      g.globalCompositeOperation = 'destination-in'; // and gone at its edges, so nothing of it is left over beside the picture
+      for (const [x, y] of [[lo.width, 0], [0, lo.height]]) { const n = x + y, f = g.createLinearGradient(0, 0, x, y); for (const [i, a] of [[.5, 0], [Math.min(3, n / 2), 1], [Math.max(n - 3, n / 2), 1], [n - .5, 0]]) f.addColorStop(i / n, `rgba(0,0,0,${a})`); g.fillStyle = f; g.fillRect(0, 0, lo.width, lo.height); }
+      t.lo = this.tex(lo);
+    }
     return t;
   }
   camera(eye, at, fov, roll = 0) {
-    const asp = this.cv.width / this.cv.height;
+    const asp = this.w / this.h;
     this.eye = eye;
     this.view = M.look(eye, at, [Math.sin(roll), Math.cos(roll), 0]);
     this.proj = M.persp(fov, asp, 20, 6000);
@@ -393,7 +484,46 @@ class Stage {
     const v = this.view;
     this.right = [v[0], v[4], v[8]]; this.up = [v[1], v[5], v[9]];
   }
-  start() { const gl = this.gl; gl.depthMask(true); gl.viewport(0, 0, this.cv.width, this.cv.height); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); }
+  start() {
+    const gl = this.gl; this.fine = []; this.bits = []; this.flashed = [0, 0, 0];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.two ? this.sceneFb : null); gl.viewport(0, 0, this.w, this.h);
+    gl.depthMask(true); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  }
+  // The picture is done: see size().
+  end() {
+    const gl = this.gl;
+    if (!this.grow) { // nothing of the page shows through
+      gl.colorMask(false, false, false, true); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.colorMask(true, true, true, true); return;
+    }
+    if (this.two) {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.sceneFb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.lowFb);
+      gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
+      gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.lowT);
+    if (!this.two) gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, this.w, this.h);
+    gl.viewport(0, 0, this.cv.width, this.cv.height);
+    gl.depthMask(true); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.disable(gl.BLEND);
+    this.full(this.growP, (g, u) => g.uniform1i(u.uTex, 0));
+    if (this.fine.length) {
+      const P = this.fineP; this.use(P);
+      gl.uniform1i(P.u.uTex, 0); gl.uniform1i(P.u.uLo, 1); gl.uniform1i(P.u.uLow, 2);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.lowT);
+      for (const [t, c, col, screen, sheen] of this.fine) {
+        gl.uniformMatrix4fv(P.u.uVP, false, screen ? this.screenM() : this.vp);
+        gl.uniform4f(P.u.uCol, col[0] * col[3], col[1] * col[3], col[2] * col[3], col[3]);
+        gl.uniform4fv(P.u.uSheen, sheen || [0, 1, 0, 0]);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, t.lo); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t);
+        this.corners(P, c);
+      }
+    }
+    gl.enable(gl.BLEND); gl.colorMask(true, true, true, false);
+    for (const b of this.bits) this.scatter(b);
+    gl.colorMask(true, true, true, true);
+  }
   // ------------------------------------------------------------- solids
   // verts: 12 numbers a corner (place, normal, colour, texture place, material).
   mesh(verts, index) {
@@ -507,9 +637,11 @@ class Stage {
 
   // -------------------------------------------------------------- quads
   // Corners: top left, top right, bottom right, bottom left.
-  quad(tex, c, { col = [1, 1, 1, 1], depth = false, screen = false, add = false, bias = false, sheen = null } = {}) {
-    const gl = this.gl, P = this.decal;
+  // soft: a picture with a blurred copy stays blurred on slow TVs.
+  quad(tex, c, { col = [1, 1, 1, 1], depth = false, screen = false, add = false, bias = false, sheen = null, soft = false } = {}) {
+    const gl = this.gl, P = this.decal, lo = this.grow && tex.lo;
     this.use(P);
+    if (lo && !soft) { this.fine.push([tex, c, col, screen, sheen]); this.open(); } else this.see();
     gl.disable(gl.CULL_FACE); gl.depthMask(false);
     depth ? gl.enable(gl.DEPTH_TEST) : gl.disable(gl.DEPTH_TEST);
     if (bias) { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2, -4); } else gl.disable(gl.POLYGON_OFFSET_FILL);
@@ -517,15 +649,18 @@ class Stage {
     const a = col[3];
     gl.uniform4f(P.u.uCol, col[0] * a, col[1] * a, col[2] * a, add ? 0 : a);
     gl.uniform4fv(P.u.uSheen, sheen || [0, 1, 0, 0]);
-    gl.activeTexture(gl.TEXTURE0); gl.uniform1i(P.u.uTex, 0); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.activeTexture(gl.TEXTURE0); gl.uniform1i(P.u.uTex, 0); gl.bindTexture(gl.TEXTURE_2D, lo || tex);
+    this.corners(P, c);
+    gl.disable(gl.POLYGON_OFFSET_FILL); this.over();
+  }
+  corners(P, c) {
+    const gl = this.gl, f = this.qf; let k = 0;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quadB);
-    const f = this.qf; let k = 0;
     for (const i of QI) { const q = c[i]; f[k++] = q[0]; f[k++] = q[1]; f[k++] = q[2] || 0; f[k++] = i === 1 || i === 2 ? 1 : 0; f[k++] = i > 1 ? 1 : 0; }
     gl.bufferData(gl.ARRAY_BUFFER, f, gl.DYNAMIC_DRAW);
     gl.vertexAttribPointer(P.a.aP, 3, gl.FLOAT, false, 20, 0);
     gl.vertexAttribPointer(P.a.aU, 2, gl.FLOAT, false, 20, 12);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
-    gl.disable(gl.POLYGON_OFFSET_FILL);
   }
   screenM() { return SCREEN; }
   // A picture on the page: middle, size, turn, skew.
@@ -546,9 +681,10 @@ class Stage {
     gl.vertexAttribPointer(P.a.aU, 2, gl.FLOAT, false, 20, 12);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
   }
+  // Begins the scene with the dark backdrop.
   back({ top, mid, low, hor = .4, glows = [], k = 1, ray = null }) {
     const gl = this.gl;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.backFb); gl.viewport(0, 0, 480, 270);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.backFb); gl.viewport(0, 0, 480, 270); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     this.full(this.backP, (gl, u) => {
       gl.uniform2f(u.uRes, 480, 270);
       gl.uniform3fv(u.uTop, top); gl.uniform3fv(u.uMid, mid); gl.uniform3fv(u.uLow, low); gl.uniform1f(u.uHor, hor);
@@ -557,7 +693,7 @@ class Stage {
       gl.uniform4fv(u.uG, g); gl.uniform3fv(u.uGC, c); gl.uniform1f(u.uK, k);
       gl.uniform4fv(u.uRay, ray ? ray.slice(0, 4) : [0, 0, 0, 1]); gl.uniform4fv(u.uRayC, ray ? ray.slice(4) : [0, 0, 0, 0]);
     });
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.cv.width, this.cv.height);
+    this.start();
     this.full(this.blow, (g, u) => { g.activeTexture(g.TEXTURE0); g.uniform1i(u.uTex, 0); g.bindTexture(g.TEXTURE_2D, this.backT); });
   }
   floor({ a, b, fog, cell = 60, far = 1500, refl = .2, pools = [], k = 1, size = 2600, y = 0, back = -2600 }) {
@@ -575,7 +711,7 @@ class Stage {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-s, y, z1, 0, 0, s, y, z1, 0, 0, s, y, back, 0, 0, -s, y, z1, 0, 0, s, y, back, 0, 0, -s, y, back, 0, 0]), gl.DYNAMIC_DRAW);
     gl.vertexAttribPointer(P.a.aP, 3, gl.FLOAT, false, 20, 0);
     if (P.a.aU !== undefined) gl.vertexAttribPointer(P.a.aU, 2, gl.FLOAT, false, 20, 12);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    this.open(); gl.drawArrays(gl.TRIANGLES, 0, 6); this.over();
   }
 
   // ------------------------------------------------------------ sprites
@@ -654,15 +790,17 @@ class Stage {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.confI); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(ix), gl.STATIC_DRAW);
   }
   // kind 0: a cannon at o firing along d. kind 1: rain in a box of size d under o.
-  confetti({ t, kind = 0, o, d, spread = .35, speed = 900, drag = 2.2, fall = 70, size = 4, n = 300, cols, over = .12, life = 9, k = 1, depth = true }) {
-    if (t <= 0) return;
-    const gl = this.gl, P = this.conf;
+  confetti(o) { if (o.t > 0) { if (this.grow) this.bits.push(o); else this.scatter(o); } }
+  scatter({ t, kind = 0, o, d, spread = .35, speed = 900, drag = 2.2, fall = 70, size = 4, n = 300, cols, over = .12, life = 9, k = 1 }) {
+    const gl = this.gl, P = this.conf, m = this.vp, q = this.mid, late = this.grow; // late: in end(), where there is no depth
     this.use(P);
-    gl.disable(gl.CULL_FACE); depth ? gl.enable(gl.DEPTH_TEST) : gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
+    gl.disable(gl.CULL_FACE); late ? gl.disable(gl.DEPTH_TEST) : gl.enable(gl.DEPTH_TEST); gl.depthMask(false);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.lowT); gl.uniform1i(P.u.uLow, 0); gl.uniform3f(P.u.uPix, 1 / this.cv.width, 1 / this.cv.height, this.two ? 1 : 0);
+    gl.uniform3fv(P.u.uFl, late ? this.flashed : [0, 0, 0]);
     gl.uniformMatrix4fv(P.u.uVP, false, this.vp);
     gl.uniform4f(P.u.uT, t, kind, over, kind ? 1e6 : life);
     gl.uniform3fv(P.u.uO, o); gl.uniform3fv(P.u.uD, d);
-    gl.uniform4f(P.u.uS, spread, speed, drag, fall); gl.uniform4f(P.u.uF, size, k, 0, 0);
+    gl.uniform4f(P.u.uS, spread, speed, drag, fall); gl.uniform4f(P.u.uF, size, k, late ? this.ground : -1e6, late ? m[3] * q[0] + m[7] * q[1] + m[11] * q[2] + m[15] : 1e6);
     gl.uniform3fv(P.u.uC, cols.flat());
     gl.bindBuffer(gl.ARRAY_BUFFER, this.confB);
     gl.vertexAttribPointer(P.a.aP, 2, gl.FLOAT, false, 40, 0);

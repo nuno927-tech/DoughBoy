@@ -11,6 +11,8 @@ const PARTY2 = [hex(0xFFC530), hex(0xFFD65C), hex(0xE3242B), hex(0xE3242B), hex(
 const safe = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const FLAG = '<svg viewBox="0 0 24 24" width="34" height="34" fill="#ffc530"><path d="M5 3v18h2v-8h13V3zm2 2h2.4v2H7zm4.8 0h2.4v2h-2.4zm4.8 0H18v2h-1.4zM9.4 7h2.4v2H9.4zm4.8 0h2.4v2h-2.4zM7 9h2.4v2H7zm4.8 0h2.4v2h-2.4zm4.8 0H18v2h-1.4z"/></svg>';
 
+const SIGN = 1960, AIR = 1.12; // the banner's sign: how wide, how much taller than the slab
+
 class Show {
   // d: { top: up to three racers on the podium, rest: the others, tag }
   // racer: { name, pro, car, big (time or points), lab, rating, pic, src, body, place, out }
@@ -82,6 +84,17 @@ class Show {
     const st = this.st;
     for (const i of [-1, 0, 1]) { const x = i * w / 2 + ((t * 26) % (w / 2)); st.quad(this.boardT, [[x - w / 4, y0 + h, z], [x + w / 4, y0 + h, z], [x + w / 4, y0, z], [x - w / 4, y0, z]], { col: [k, k, k, 1] }); }
   }
+  // The slab and its word as one picture, for when the word has landed: only
+  // the part the page shows (SIGN wide), with a little air above and below.
+  sign(slab, word, h, H, dx = 0, dy = 0) {
+    const W = SIGN, w = 2048, q = h > 250 ? 512 : 256, [c, g] = canvas(w, q), kx = w / W, ky = q / (h * AIR), cut = slab.width * W / 2400, u = H * word.width / word.height;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(slab, (slab.width - cut) / 2, 0, cut, slab.height, 0, h * (AIR - 1) / 2 * ky, w, h * ky);
+    g.drawImage(word, (W / 2 + dx - u / 2) * kx, (h * AIR / 2 + dy - H / 2) * ky, u * kx, H * ky);
+    return this.st.mine(this.st.tex(c, { mip: true, page: W }));
+  }
+  // The light that glides over the slab, told in the sign's own measure.
+  gleam(at) { const k = 2400 / SIGN; return [.5 + k * (at[0] - .5), at[1] * k, at[2] * k, at[3]]; }
   // The game's banner: the slab sweeps in, the word slams down, a shake.
   banner(t, { at, x = 960, y, h, skew = -.06, word = .5, wx = x, rot = 0, w = 2400, back = true }) {
     const st = this.st, s = t - at;
@@ -91,6 +104,7 @@ class Show {
     const bx = x - 2300 * (1 - inn) + sh, by = y + sh * .5;
     const sheen = [span((s - .7) % 4.2, 0, 1.1) * 1.8 - .4, .045, -.12, .75];
     if (back) st.pic(this.shT, bx, by + h * .12, w, h * 1.75, { skew, rot, col: [0, 0, 0, .6] });
+    if (s >= .3) { st.pic(this.signT ||= this.sign(st.art.slab, st.art.word, h, h * word * 1.5 * 1.08, wx - x), bx, by, SIGN, h * AIR, { skew, rot, sheen: this.gleam(sheen) }); return; }
     st.pic(this.slabT, bx, by, w, h, { skew, rot, sheen });
     if (wd > 0) {
       const k = 2.4 - 1.4 * wd, H = h * word * 1.5 * 1.08, W = H * this.wordT.w / this.wordT.h;
@@ -108,7 +122,7 @@ class Show {
     }
     st.flush({ depth: false, screen: true });
   }
-  flash(a, col = [1, .93, .75]) { if (a > 0) this.st.pic(this.st.white, 960, 540, 1920, 1080, { col: [...col, a], add: true }); }
+  flash(a, col = [1, .93, .75]) { if (a > 0) this.st.flashed = col.map(c => c * a); if (a > 0) this.st.pic(this.st.white, 960, 540, 1920, 1080, { col: [...col, a], add: true }); }
   shade(a) { if (a > 0) this.st.pic(this.st.white, 960, 540, 1920, 1080, { col: [0, 0, 0, a] }); }
   // Headlights and tail lights of a car.
   lights(car, o, k = 1, size = 1, tail = .5) {
@@ -123,7 +137,8 @@ class Show {
     for (const p of car.tails) { const q = M.pt(m, p); st.sp(0, V.add(q, [0, 0, 0]), 40 * size, 40 * size, [1, .12, .08], .5 * k * tail); }
   }
   // Text and pictures for the front of a step.
-  plate(w, h, draw) { const [c, g] = canvas(w, h); draw(g, w, h); return this.st.mine(this.st.tex(c)); }
+  // page: about how wide it is on the page.
+  plate(w, h, page, draw) { const [c, g] = canvas(w, h); draw(g, w, h); return this.st.mine(this.st.tex(c, { page })); }
 }
 
 const goldFill = (g, y0, y1) => { const r = g.createLinearGradient(0, y0, 0, y1); r.addColorStop(0, '#fff4b0'); r.addColorStop(.4, '#ffd43b'); r.addColorStop(.75, '#f5a90f'); r.addColorStop(1, '#ffc21f'); return r; };
@@ -158,7 +173,7 @@ class PodiumA extends Show {
   // What stands on the front of each step.
   face(i, s) {
     const r = this.racers[i], k = 4, W = Math.round((s.w - 30) * k), H = Math.round((s.h - 14) * k);
-    return this.plate(W, H, g => {
+    return this.plate(W, H, W * .73, g => {
       if (i === 0) {
         fitText(g, '1', 8, H - 62, KAN, 276, 300, goldFill);
         const A = 262; g.drawImage(r.pic, 112, H / 2 - A / 2 - 8, A, A);
@@ -195,7 +210,7 @@ class PodiumA extends Show {
     const az = lerp(-.16, 0, push) + Math.sin(pt * .32) * .075, R = lerp(1010, 900, push) - 26 * E.io(span(w, 0, 6));
     const cx = this.n === 2 ? -92 : 0; // two racers: both steps in the middle of the picture
     st.camera([Math.sin(az) * R + cx, lerp(118, 150, push) + jolt, Math.cos(az) * R], [cx, 104 + jolt, 0], .452);
-    st.start();
+    st.mid = [0, 0, 22]; st.ground = 0;
     const asp = 16 / 9, K = show * (.45 + .55 * hush);
     st.back({ top: [.035, .03, .05], mid: [.10, .045, .06], low: [.03, .02, .025], hor: .36, k: K * (.75 + .25 * party),
       glows: [[asp / 2, .46, .75, .42, .50 + .2 * party, .09 + .16 * party, .09], [asp / 2, .62, .42, .30, .30 * party, .20 * party, .05 * party], [.1, .75, .5, .4, .10, .02, .05], [1.7, .75, .5, .4, .10, .02, .05]],
@@ -225,9 +240,9 @@ class PodiumA extends Show {
       cars.forEach((c, i) => { if (c.on) st.drawCar(this.racers[i].body, { ...c, gleam: i ? null : [.9, .45, -160 + ((w + 1.4) % 3.4) * 260, w > 1 ? .55 : 0] }); });
     };
     if (st.shine) { world(120); this.faces(t, w, true); }
+    world(0); // before the floor: what they hide of it need not be drawn
     st.floor({ a: [.050, .046, .058], b: [.125, .115, .14], fog: V.mul([.075, .03, .04], K), cell: 62, far: 1300, refl: .30, k: K, back: -748,
       pools: [[0, 60, 330, 210, .50 * party + .10, .33 * party + .05, .08 * party + .02], [-213, 60, 200, 150, .12, .13, .16], [213, 60, 200, 150, .15, .10, .07]] });
-    world(0);
     cars.forEach((c, i) => { if (c.on) st.carShadow(this.racers[i].body, { ...c, y: this.steps[i].h + (i ? 0 : 2.6) }, .7, this.racers[i].glow); });
     this.faces(t, w, false);
     cars.forEach((c, i) => {
@@ -262,7 +277,7 @@ class PodiumA extends Show {
       const a = i === 0 ? span(w, .75, .95) : k;
       if (a <= 0) return;
       const hw = (s.w - 30) / 2 * (i ? 1 : lerp(.9, 1, k)), y0 = 2.5, y1 = s.h - 11.5, z = s.z + s.d / 2 + .9, m = mir ? -1 : 1;
-      st.quad(s.front, [[s.x - hw, y1 * m, z], [s.x + hw, y1 * m, z], [s.x + hw, y0 * m, z], [s.x - hw, y0 * m, z]], { depth: !mir, col: [1, 1, 1, a * (mir ? .5 : 1)], bias: true });
+      st.quad(s.front, [[s.x - hw, y1 * m, z], [s.x + hw, y1 * m, z], [s.x + hw, y0 * m, z], [s.x - hw, y0 * m, z]], { depth: !mir, col: [1, 1, 1, a * (mir ? .5 : 1)], bias: true, soft: mir });
     });
   }
 }
@@ -294,7 +309,7 @@ class PodiumB extends Show {
     const pitch = lerp(.30, .335, E.io(span(t, 0, 4))) + Math.sin(t * .35) * .012, D = lerp(700, 640, E.io(span(t, 0, 3.4)));
     const X = 50, Y = 40;
     st.camera([X, Y + D * Math.sin(pitch) + jolt, D * Math.cos(pitch)], [X, Y + jolt, 0], .283);
-    st.start();
+    st.start(); st.mid = [0, 0, 0]; st.ground = -1e6;
     const z = 1.05 + .012 * Math.sin(t * .35), k = (.16 + .62 * on);
     st.pic(this.roomT, 960, 548, 1920 * z, 1080 * z, { col: [k * (1 + .10 * party), k * (1 + .02 * party), k * (1 - .14 * party), 1] });
     // Party lights: soft gold and red dots gliding over the wall and floor.
@@ -348,9 +363,8 @@ class PodiumB extends Show {
   // The car's reflection stays on the table.
   reflect(f) {
     const gl = this.st.gl;
-    gl.enable(gl.STENCIL_TEST) ; gl.disable(gl.STENCIL_TEST);
     gl.enable(gl.BLEND); gl.blendColor(.24, .24, .24, .24); gl.blendFunc(gl.CONSTANT_COLOR, gl.ONE_MINUS_CONSTANT_COLOR);
-    f(); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
+    f(); this.st.over(); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
   }
   page(t) {
     const w = t - this.win, r = this.racers[0], R = this.racers;
@@ -381,7 +395,7 @@ class PodiumC extends Show {
   init() {
     const st = this.st;
     this.load();
-    const T = st.shared; this.bigT = T.slab2 ||= st.tex(st.art.slab2); this.bigW = T.word2 ||= st.tex(st.art.word2); this.oneT = T.one ||= st.tex(st.art.one);
+    const T = st.shared; this.bigT = T.slab2 ||= st.tex(st.art.slab2); this.bigW = T.word2 ||= st.tex(st.art.word2); this.oneT = T.one ||= st.tex(st.art.one, { page: 126 });
     this.spots = [
       { x: 0, z: 90, r: 128, h: 44, s: 1.22, yaw: -.98, rim: PLACE[0] },
       { x: -262, z: -130, r: 112, h: 30, s: 1.12, yaw: -.70, rim: PLACE[1] },
@@ -395,7 +409,7 @@ class PodiumC extends Show {
     const jolt = (w > .3 ? Math.exp(-7 * (w - .3)) * Math.sin(w * 70) * 3 : 0) + (b > 0 ? Math.exp(-5 * b) * Math.sin(b * 64) * 6 : 0);
     const push = E.io(span(t, 0, 2.6)), az = Math.sin(Math.max(0, b) * .33) * .06, R = lerp(760, 700, push) - 22 * E.io(span(b, 0, 7));
     st.camera([Math.sin(az) * R, 74 + jolt, Math.cos(az) * R], [0, 90 + jolt, 0], .62);
-    st.start();
+    st.mid = [0, 0, 90]; st.ground = 0;
     const K = span(t, 0, .4), asp = 16 / 9;
     st.back({ top: [.02, .018, .03], mid: [.05, .024, .03], low: [.02, .015, .02], hor: .40, k: K,
       glows: [[asp / 2, .60, .9, .40, .10 + .72 * party, .03 + .34 * party, .03 + .04 * party], [asp / 2, .44, 1.1, .12, .20 + .55 * party, .06 + .26 * party, .05], [0, .5, .5, .5, .16, .02, .03], [asp, .5, .5, .5, .16, .02, .03]],
@@ -410,8 +424,10 @@ class PodiumC extends Show {
       const inn = E.out5(span(s, 0, .2)), wd = E.in2(span(s, .2, .33)), sh = s > .33 ? Math.sin(s * 90) * 11 * (1 - span(s, .33, .65)) : 0;
       const kick = b > 0 ? Math.exp(-4 * b) * Math.sin(b * 40) * .012 : 0, x = 960 - 2300 * (1 - inn) + sh, y = lerp(560, 286, b > 0 ? E.back(span(b, 0, .5)) : 0) + sh * .4, sk = -.085 + kick;
       st.pic(this.shT, x, y + 30, 2400, 640, { skew: sk, col: [0, 0, 0, .62] });
-      st.pic(this.bigT, x, y, 2400, 392, { skew: sk, sheen: [span((s - .8) % 3.8, 0, 1) * 1.8 - .4, .05, -.12, .7] });
-      const H = 392 * .70 * 1.5, W = H * this.bigW.w / this.bigW.h, k = 2.3 - 1.3 * wd;
+      const sheen = [span((s - .8) % 3.8, 0, 1) * 1.8 - .4, .05, -.12, .7], H = 392 * .70 * 1.5;
+      if (s >= .33) { st.pic(this.signT ||= this.sign(st.art.slab2, st.art.word2, 392, H, 0, -4), x, y, SIGN, 392 * AIR, { skew: sk, sheen: this.gleam(sheen) }); return; }
+      st.pic(this.bigT, x, y, 2400, 392, { skew: sk, sheen });
+      const W = H * this.bigW.w / this.bigW.h, k = 2.3 - 1.3 * wd;
       if (wd > 0) st.pic(this.bigW, x, y - 4, W, H, { skew: sk, sx: k, sy: k, col: [1, 1, 1, clamp(wd * 3)] });
     };
     if (b > 0) { slab(); this.sparkle(t, [80, 90, 1840, 480], 22, 9, 60); }
@@ -429,9 +445,9 @@ class PodiumC extends Show {
       cars.forEach((c, i) => st.drawCar(this.racers[i].body, { ...c, lit: lit(i), gleam: i ? null : [.8, .6, -190 + ((b + 2.2) % 3.6) * 280, b > .8 ? .5 : 0] }));
     };
     if (st.shine) world(110);
+    world(0);
     st.floor({ a: [.030, .028, .036], b: [.075, .068, .082], fog: V.mul([.05 + .25 * party, .024 + .11 * party, .03 + .01 * party], K), cell: 74, far: 1150, refl: .42, k: K,
       pools: [[0, 180, 360, 190, .55 * party, .33 * party, .07 * party], [-262, -20, 200, 130, .10 * party, .12 * party, .15 * party], [262, -20, 200, 130, .16 * party, .10 * party, .06 * party]] });
-    world(0);
     cars.forEach((c, i) => st.carShadow(this.racers[i].body, c, .75, party > 0 ? this.racers[i].glow : null));
     { const s = this.spots[0], z = s.z + s.r + .8, h = s.h * .82, a = span(b, .3, .5); if (a > 0) st.quad(this.oneT, [[-h / 2, 1 + h, z], [h / 2, 1 + h, z], [h / 2, 1, z], [-h / 2, 1, z]], { depth: true, col: [1, 1, 1, a] }); }
     cars.forEach((c, i) => {
@@ -485,14 +501,15 @@ class PodiumD extends Show {
     this.steps.forEach((s, i) => {
       s.mesh = st.mesh(...block({ w: s.w, d: s.d, h: s.h, trim: s.trim, col: i ? 0x1A1C23 : 0x1C1812, top: 0x2A2C35, trimY: 4, trimH: i ? 3 : 4 }));
       const r = this.racers[i], W = 640, H = Math.round(W * (s.h - 10) / (s.w - 18));
-      s.front = this.plate(W, H, g => {
+      s.front = this.plate(W, H, 390, g => {
         const c = ['', '#D3DBE6', '#E9A06A'][i];
         // The winner's name is on the card, the car stands in front of this one.
         const n = i ? H * .62 : H * .74; fitText(g, String(i + 1), W / 2, i ? n * .86 : H * .66, KAN, n, 300, i ? c : goldFill, 'center');
         if (i) fitText(g, r.name, W / 2, H * .90, KAN, 66, W - 20, '#fff', 'center');
       });
       s.coin = st.mesh(...disc({ r: s.r, h: 7, col: 0x101116, rim: s.trim, rimH: 2.2, mat: MATN.trim, sideMat: MATN.metal, rimMat: MATN.metallic }));
-      s.face = st.mine(st.tex(r.pic)); s.cup = st.shared['cup' + i] ||= st.tex(st.art[['cup_gold', 'cup_silver', 'cup_bronze'][i]]);
+      s.face = st.mine(st.tex(r.pic, { page: 270 }));
+      const [cc, cg] = canvas(256, 256); cg.imageSmoothingQuality = 'high'; cg.drawImage(st.art[['cup_gold', 'cup_silver', 'cup_bronze'][i]], 0, 0, 256, 256); s.cup = st.mine(st.tex(cc, { mip: true, page: 110 }));
     });
     this.up = [2.05, 1.05, .55]; this.win = 1.75; this.don = 2.35; this.stop = 7.2;
     // The donuts: where the car is at any moment.
@@ -531,7 +548,6 @@ class PodiumD extends Show {
     const jolt = w > .3 ? Math.exp(-6 * (w - .3)) * Math.sin(w * 70) * 5 : 0, az = Math.sin(Math.max(0, w) * .26) * .10;
     const R = lerp(960, 905, E.io(span(t, 0, 3))) - 50 * fin, H = lerp(262, 205, fin);
     st.camera([Math.sin(az) * R, H + jolt, Math.cos(az) * R], [0, lerp(98, 100, fin) + jolt, 0], .43);
-    st.start();
     const asp = 16 / 9;
     st.back({ top: [.03, .035, .075], mid: [.07, .055, .12], low: [.02, .02, .03], hor: .45, k: K * (.8 + .2 * party),
       glows: [[asp / 2, .56, .8, .34, .38 + .25 * party, .10 + .20 * party, .13], [asp / 2, .66, .4, .26, .35 * party, .24 * party, .06 * party], [.1, .8, .6, .4, .03, .05, .14], [1.7, .8, .6, .4, .03, .05, .14]],
@@ -561,10 +577,12 @@ class PodiumD extends Show {
       if (c.on) st.drawCar(car, { ...c, gleam: [.9, .45, -170 + ((t + 1) % 3.4) * 260, fin * .55] });
     };
     if (st.shine) { world(110); this.fronts(t, true); }
+    st.mid = c.on ? [c.x, 0, c.z] : [0, 0, -150]; st.ground = 0;
+    world(0);
     st.floor({ a: [.050, .052, .070], b: [.135, .135, .165], fog: V.mul([.065, .042, .085], K), cell: 62, far: 1250, refl: .26, k: K, back: -688,
       pools: [[0, 120, 330, 190, .34 * party + .08, .24 * party + .06, .07 * party + .04], [-300, 40, 240, 180, .05, .07, .13], [300, 40, 240, 180, .05, .07, .13]] });
     this.marks(t);
-    world(0); if (c.on) st.carShadow(car, c, .7, this.racers[0].glow); this.fronts(t, false);
+    if (c.on) st.carShadow(car, c, .7, this.racers[0].glow); this.fronts(t, false);
     this.steps.forEach((s, i) => { // the racer's picture on both sides of the coin, and the cup beside it
       const q = coin(i); if (!q) return;
       const R = s.r * 1.17, side = Math.cos(q.turn) >= 0 ? 1 : -1;
@@ -588,7 +606,7 @@ class PodiumD extends Show {
   }
   fronts(t, mir) {
     const st = this.st, m = mir ? -1 : 1;
-    this.steps.forEach((s, i) => { const a = span(t, this.up[i], this.up[i] + .25); if (a <= 0) return; const hw = (s.w - 18) / 2, y1 = s.h - 9, y0 = 1, z = s.z + s.d / 2 + .9; st.quad(s.front, [[s.x - hw, y1 * m, z], [s.x + hw, y1 * m, z], [s.x + hw, y0 * m, z], [s.x - hw, y0 * m, z]], { depth: !mir, col: [1, 1, 1, a * (mir ? .5 : 1)], bias: true }); });
+    this.steps.forEach((s, i) => { const a = span(t, this.up[i], this.up[i] + .25); if (a <= 0) return; const hw = (s.w - 18) / 2, y1 = s.h - 9, y0 = 1, z = s.z + s.d / 2 + .9; st.quad(s.front, [[s.x - hw, y1 * m, z], [s.x + hw, y1 * m, z], [s.x + hw, y0 * m, z], [s.x - hw, y0 * m, z]], { depth: !mir, col: [1, 1, 1, a * (mir ? .5 : 1)], bias: true, soft: mir }); });
   }
   rear(t, side) { const c = this.car(t), p = M.pt(this.st.carMatrix(c), [-52, 0, side * 38]); return p; }
   marks(t) { // black rubber on the checker

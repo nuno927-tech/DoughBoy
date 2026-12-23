@@ -603,7 +603,7 @@ async function loadPodium() {
   for (const f of ['stage', 'shows', 'flat', 'podium']) {
     await new Promise((ok, no) => { const s = document.createElement('script'); s.src = `podium/${f}.js`; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
   }
-  if (await GtPodium.init({ canvas: $('podGl'), box: $('podUi'), veil: $('podVeil'), music: $('music'), keep: /[?&]keep\b/.test(location.search), flat: /[?&]flat\b/.test(location.search), changed: tellCaps, lost: () => { if (race && race.end) { race.pod = 0; onEnd(race.end, 0); } else show(race ? 'race' : 'lobby'); } })) podium = GtPodium;
+  if (await GtPodium.init({ canvas: $('podGl'), box: $('podUi'), veil: $('podVeil'), music: $('music'), keep: /[?&]keep\b/.test(location.search), flat: /[?&]flat\b/.test(location.search), one: /[?&]gl1\b/.test(location.search), changed: tellCaps, lost: () => { if (race && race.end) { race.pod = 0; onEnd(race.end, 0); } else show(race ? 'race' : 'lobby'); } })) podium = GtPodium;
 }
 // A try-out without a race: three trophy stickers in a row in the lobby's
 // chat play all four shows with four made-up racers, and say how fast this
@@ -623,8 +623,7 @@ async function demo() {
       if (!await podium.start({ racers, tag: 'PODIUM TEST' }, i, { delay: 300, once: true, onShow: () => show('podium') })) break;
       for (let k = 0; k < 60 && demoing === me && podium.run && !(podium.run.t0 && performance.now() - podium.run.t0 > (podium.run.len + 3) * 1000); k++) {
         await wait(300);
-        const r = podium.run, cv = $('podGl');
-        if (r) $('podInfo').textContent = `${podium.kind === 3 ? '3D' : 'PICTURES'} · ${r.ms ? Math.round(1000 / r.ms) + ' fps' : ''} · ${cv.width}x${cv.height} · test ${Math.round(podium.ms)} ms · sound ${podium.sound}`;
+        if (podium.run) $('podInfo').textContent = podium.info();
       }
     }
   } catch (e) { console.log('podium demo: ' + (e && e.message)); } finally {

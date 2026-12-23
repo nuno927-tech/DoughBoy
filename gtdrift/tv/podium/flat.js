@@ -146,7 +146,7 @@ class FlatD extends PodiumD {
   init() {
     this.load(); this.up = [2.05, 1.05, .55]; this.win = 1.75; this.don = 2.35; this.stop = 7.2;
     this.pos = [{ x: 960, y: 560, w: 330, h: 230, r: 96 }, { x: 610, y: 620, w: 320, h: 170, r: 78 }, { x: 1310, y: 652, w: 320, h: 138, r: 78 }].slice(0, this.n);
-    this.pos.forEach((p, i) => { p.face = this.plate(640, Math.round(640 * (p.h - 30) / (p.w - 44)), (g, W, H) => { fitText(g, String(i + 1), W / 2, H * (i ? .55 : .66), KAN, H * (i ? .62 : .74), 300, i ? TRIM[i] : goldFill, 'center'); if (i) fitText(g, this.racers[i].name, W / 2, H * .90, KAN, 74, W - 20, '#fff', 'center'); }); });
+    this.pos.forEach((p, i) => { p.face = this.plate(640, Math.round(640 * (p.h - 30) / (p.w - 44)), 0, (g, W, H) => { fitText(g, String(i + 1), W / 2, H * (i ? .55 : .66), KAN, H * (i ? .62 : .74), 300, i ? TRIM[i] : goldFill, 'center'); if (i) fitText(g, this.racers[i].name, W / 2, H * .90, KAN, 74, W - 20, '#fff', 'center'); }); });
   }
   draw(t) {
     const st = this.st, g = st.g, w = t - this.win, party = E.out3(span(w, .25, 1)), u = t - this.don, end = E.io(span(t, this.stop - .9, this.stop + .2));
