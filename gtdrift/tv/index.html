@@ -7,8 +7,8 @@
 <!--
   GT Drift TV receiver (Google Cast custom receiver).
   The host's phone sends the lobby, a picture of the track, each car's
-  picture and, 15 times a second, where every car is. This page only
-  draws what it's told. Open with ?dev to try it in a browser without a
+  picture and, 30 times a second, where every car is. This page only
+  draws what it's told. The winner's podium after a race is in podium/. Open with ?dev to try it in a browser without a
   Chromecast (then call gtTv.feed(message)).
 -->
 <style>
@@ -207,6 +207,37 @@
   #results .racer.gold { border: 1.5px solid rgba(255,197,48,.85); background: linear-gradient(90deg, rgba(255,197,48,.18), rgba(255,197,48,.04)); }
   #results .racer.gold .p, #results .racer.gold .nm { color: var(--gold); }
   #results .racer .p { color: var(--t2); }
+
+  /* The winner's podium: a 3D picture with cards over it (1920x1080). */
+  @font-face { font-family: KanitBI; src: url(fonts/Kanit-BlackItalic.ttf); font-weight: 900; font-style: italic; }
+  #podium { background: #000; transition: none; }
+  #podGl { width: 1600px; height: 900px; }
+  #podUi { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform: scale(.833333); transform-origin: 0 0; overflow: hidden; --gold: #ffc530; }
+  #podVeil { position: absolute; inset: 0; background: #000; transition: opacity .4s; }
+  #podUi > * { position: absolute; left: 0; top: 0; will-change: transform; }
+  #podUi .tag { display: flex; align-items: center; gap: 14px; height: 52px; padding: 0 24px 0 0; background: rgba(16,18,22,.92); border: 1.5px solid rgba(255,255,255,.2); border-radius: 12px; overflow: hidden; font-family: Audiowide; font-size: 27px; letter-spacing: .5px; box-shadow: 0 6px 24px rgba(0,0,0,.6); white-space: nowrap; color: #fff; }
+  #podUi .tag:before { content: ""; width: 12px; height: 100%; background: var(--gold); }
+  #podUi .glass { background: linear-gradient(160deg, rgba(255,255,255,.13), rgba(255,255,255,.045)); border: 1.5px solid rgba(255,255,255,.17); box-shadow: 0 14px 44px rgba(0,0,0,.5); }
+  #podUi .dark { background: linear-gradient(180deg, rgba(30,31,38,.94), rgba(12,12,16,.95)); border: 1.5px solid rgba(255,255,255,.17); border-radius: 26px; box-shadow: 0 14px 44px rgba(0,0,0,.55); }
+  #podUi .hero { border: 3px solid var(--gold); box-shadow: 0 0 44px rgba(255,190,40,.30), 0 18px 50px rgba(0,0,0,.6); }
+  #podUi .t { font-family: KanitBI; font-style: italic; font-weight: 900; line-height: 1; white-space: nowrap; letter-spacing: 0; }
+  #podUi .n { font-family: Audiowide; white-space: nowrap; }
+  #podUi .cy { color: #5fe1f2; }
+  #podUi .goldword { background: linear-gradient(#fff4b0, #ffd43b 40%, #f5a90f 75%, #ffc21f); -webkit-background-clip: text; background-clip: text; color: transparent; padding-right: .12em; }
+  #podUi .chip { display: flex; align-items: center; gap: 14px; height: 76px; padding: 0 26px 0 12px; border-radius: 18px; font-size: 29px; color: #fff; }
+  #podUi .chip .n { font-size: 34px; color: rgba(255,255,255,.62); min-width: 40px; text-align: right; }
+  #podUi .chip .n.off { font-size: 24px; color: #ff7a6b; }
+  #podUi .chip img { width: 66px; height: 66px; margin: -4px; }
+  #podUi .chip b { font-weight: 400; white-space: nowrap; }
+  /* Many racers: the tags are drawn small, so their words are bigger. */
+  #podUi .chip.tight { font-size: 37px; gap: 10px; padding: 0 20px 0 8px; }
+  #podUi .chip.tight .n { font-size: 40px; min-width: 34px; }
+  #podUi .chip.tight .n.off { font-size: 30px; }
+  #podUi .stp { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+  #podUi .stp img { margin: -10px 0 -6px; }
+  #podUi .stp .fit { white-space: nowrap; }
+  #podUi .blk { width: calc(100% - 10px); margin-top: 8px; border-radius: 12px 12px 0 0; border-top: 5px solid; display: flex; align-items: center; justify-content: center; }
+  #podInfo { position: absolute; right: 14px; bottom: 8px; font-size: 15px; color: #ffffff80; z-index: 3; }
 </style>
 </head>
 <body>
@@ -242,6 +273,12 @@
     <div class="win"><div class="gt" id="winTitle">RACE <span class="goldword">WINNER</span></div><div class="bars"><i></i><i></i></div><div class="who" id="winName"></div><img id="winCar" alt=""></div>
     <div class="list" id="resList"></div>
     <div class="checker"></div>
+  </div>
+  <div id="podium" class="screen hidden">
+    <canvas id="podGl" width="1280" height="720"></canvas>
+    <div id="podUi"></div>
+    <div id="podVeil"></div>
+    <div id="podInfo" class="num"></div>
   </div>
   <div id="count"></div>
 </div>
@@ -285,7 +322,8 @@ addEventListener('resize', fit);
 setInterval(fit, 1000);
 
 function show(name) {
-  for (const s of ['idle', 'lobby', 'race', 'results']) $(s).classList.toggle('hidden', s !== name);
+  for (const s of ['idle', 'lobby', 'race', 'results', 'podium']) $(s).classList.toggle('hidden', s !== name);
+  if (name !== 'podium') { $('podInfo').textContent = ''; if (podium && podium.on && name !== 'race') podium.stop(); }
 }
 
 function esc(s) {
@@ -295,17 +333,23 @@ function safeColor(c) { return /^#[0-9a-f]{6}$/i.test(c) ? c : '#ffffff'; }
 
 // ---------------------------------------------------------------- pictures
 const parts = {}, images = {}, waiting = {};
-function onImg(m) {
+// The pieces of a picture or a 3D car, put together when the last one is in.
+function whole(m) {
   const p = parts[m.k] || (parts[m.k] = []);
   p[m.i] = m.d;
-  if (p.filter((x) => x !== undefined).length < m.n) return;
+  if (p.filter((x) => x !== undefined).length < m.n) return null;
   delete parts[m.k];
   const bin = atob(p.join(''));
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+function onImg(m) {
+  const bytes = whole(m);
+  if (!bytes) return;
   const url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
   const img = new Image();
-  img.onload = () => { images[m.k] = img; (waiting[m.k] || []).forEach((f) => f(img)); delete waiting[m.k]; };
+  img.onload = () => { images[m.k] = img; if (podium && m.k.startsWith('x-')) { podium.addPaint(m.k.slice(2), img); testSoon(); } else if (podium && m.k.startsWith('p-')) podium.addPhoto(m.k.slice(2), img); (waiting[m.k] || []).forEach((f) => f(img)); delete waiting[m.k]; };
   img.src = url;
   img.dataset.url = url;
 }
@@ -319,7 +363,7 @@ const modeNames = { classic: 'RACE', comboRun: 'COMBO RUN', gymkhana: 'GYMKHANA'
 function chip(text, cls) { return `<span class="chip ${cls || ''}">${esc(text)}</span>`; }
 let lobbyTrack = '';
 function onLobby(m) {
-  show('lobby');
+  if (!demoing) show('lobby');
   $('lobbyTag').textContent = m.series ? `SERIES RACE ${m.series[0]} OF ${m.series[1]}` : '';
   $('lobbyTrackName').textContent = m.track || '';
   const laps = `${m.laps} LAP${m.laps === 1 ? '' : 'S'}`;
@@ -354,6 +398,9 @@ function setTrackImg(key) {
 function onChat(m) {
   const box = $('chatLines');
   const lines = (m.lines || []).slice(-5);
+  const all = JSON.stringify(lines), known = box.dataset.all;
+  box.dataset.all = all;
+  if (known !== undefined && all !== known && lines.length > 2 && lines.slice(-3).every((l) => l.img === 'stk-2')) demo();
   if (!lines.length) { box.innerHTML = '<div class="empty">Say hi from your phone!</div>'; return; }
   // Only a new last line slides in.
   const sig = JSON.stringify(lines[lines.length - 1]) + lines.length;
@@ -382,6 +429,8 @@ const fx = [];            // smoke and sparks
 const last = {};          // last drawn spot per car, for skid marks
 
 function onRace(m) {
+  demoing = 0;
+  if (podium) podium.stop();
   race = m;
   race.byId = {};
   for (const c of m.cars) race.byId[c.id] = c;
@@ -409,6 +458,7 @@ function onRace(m) {
     $('rows').appendChild(r);
   }
   show('race');
+  if (podium && m.pod) podium.prepare(m.cars.map((c) => ({ model: c.m })), nextShow(m.pod));
 }
 
 function onFrame(m) {
@@ -511,11 +561,89 @@ function fmtTime(ms) {
   return `${min}:${sec < 10 ? '0' : ''}${sec.toFixed(2)}`;
 }
 
-function onEnd(m) {
-  if (!race) return;
+// ------------------------------------------------------------- the podium
+let podium = null;        // GtPodium, once its files are in and 3D works
+let showNo = 0;           // which show is next (the phone counts too)
+const nextShow = (n) => (n > 0 ? n - 1 : showNo) % 4;
+// The racer's picture, or a round badge with a letter until it is here.
+function racerPic(c) {
+  const img = images[c.av];
+  if (img) return { pic: img, src: img.src };
+  const k = document.createElement('canvas'), g = k.getContext('2d');
+  k.width = k.height = 240;
+  g.fillStyle = safeColor(c.c); g.beginPath(); g.arc(120, 120, 88, 0, 7); g.fill();
+  g.lineWidth = 8; g.strokeStyle = '#ffffffcc'; g.stroke();
+  g.fillStyle = lum(c.c) > 0.6 ? '#111' : '#fff'; g.font = '900 italic 110px KanitBI'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText((String(c.n)[0] || '?').toUpperCase(), 116, 126);
+  return { pic: k, src: k.toDataURL() };
+}
+// The race's end as a show. False: the plain results page (a TV that can't
+// do it, or a phone with an older game that does not send the cars). Should
+// the winner's car not get here in time, the plain results come after all.
+function podiumFor(m, rows) {
+  if (!podium || !podium.kind || !race.pod) return false;
+  const vals = m.v || {};
+  const racers = rows.filter((r) => race.byId[r[0]]).map(([id, place, , out]) => {
+    const c = race.byId[id];
+    return { name: c.n, pro: !!c.pro, car: c.cn || '', model: c.m, big: vals[id] || '', lab: m.lab || 'TIME', rating: c.rt || '', glow: /^#[0-9a-f]{6}$/i.test(c.g) ? hex(parseInt(c.g.slice(1), 16)) : null, key: c.k3, place, out: !!out, ...racerPic(c) };
+  });
+  const first = racers.find((r) => r.place && !r.out);
+  if (!first || !first.key) return false;
+  const shown = race, i = nextShow(m.pod || race.pod);
+  showNo = (i + 1) % 4;
+  const tag = race.track.toUpperCase() + (race.series ? `  ·  RACE ${race.series[0]} OF ${race.series[1]}` : '');
+  podium.start({ racers, tag }, i, { delay: 1800, onShow: () => show('podium') })
+    .then((ok) => { if (!ok && race === shown && !podium.on) { shown.pod = 0; onEnd(m, 0); } })
+    .catch((e) => { console.log('podium: ' + (e && e.message)); podium.stop(); if (race === shown) { shown.pod = 0; onEnd(m, 0); } });
+  return true;
+}
+// Its files come after the page is up, so nothing waits for them. An old
+// TV that can't read them keeps the plain results.
+async function loadPodium() {
+  for (const f of ['stage', 'shows', 'flat', 'podium']) {
+    await new Promise((ok, no) => { const s = document.createElement('script'); s.src = `podium/${f}.js`; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+  }
+  if (await GtPodium.init({ canvas: $('podGl'), box: $('podUi'), veil: $('podVeil'), music: $('music'), keep: /[?&]keep\b/.test(location.search), flat: /[?&]flat\b/.test(location.search), changed: tellCaps, lost: () => { if (race && race.end) { race.pod = 0; onEnd(race.end, 0); } else show(race ? 'race' : 'lobby'); } })) podium = GtPodium;
+}
+// A try-out without a race: three trophy stickers in a row in the lobby's
+// chat play all four shows with four made-up racers, and say how fast this
+// TV draws them.
+let demoing = 0;
+async function demo() {
+  if (!podium || race || demoing) return;
+  const me = demoing = performance.now(), wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  try {
+    const all = await (await fetch('podium/demo.json')).json(), cars = all.find((m) => m.t === 'race').cars;
+    for (const m of all) if (m.t === 'img' || m.t === 'bin') feed(m);
+    await wait(500); podium.test(); tellCaps();
+    for (let i = 0; i < 4; i++) {
+      const order = cars.map((_, k) => cars[(k + i) % cars.length]);
+      const racers = order.map((c, k) => ({ name: c.n, pro: k === 0, car: c.cn, model: c.m, big: k ? '' : '0:52.53', lab: 'TIME', rating: '', glow: c.g ? hex(parseInt(c.g.slice(1), 16)) : null, key: c.k3, place: k + 1, ...racerPic(c) }));
+      if (demoing !== me || race) return;
+      if (!await podium.start({ racers, tag: 'PODIUM TEST' }, i, { delay: 300, once: true, onShow: () => show('podium') })) break;
+      for (let k = 0; k < 60 && demoing === me && podium.run && !(podium.run.t0 && performance.now() - podium.run.t0 > (podium.run.len + 3) * 1000); k++) {
+        await wait(300);
+        const r = podium.run, cv = $('podGl');
+        if (r) $('podInfo').textContent = `${podium.kind === 3 ? '3D' : 'PICTURES'} · ${r.ms ? Math.round(1000 / r.ms) + ' fps' : ''} · ${cv.width}x${cv.height} · test ${Math.round(podium.ms)} ms · sound ${podium.sound}`;
+      }
+    }
+  } catch (e) { console.log('podium demo: ' + (e && e.message)); } finally {
+    if (demoing === me) { demoing = 0; if (!race && podium && !$('podium').classList.contains('hidden')) show('lobby'); }
+  }
+}
+let testTimer = 0;
+function testSoon() { // how fast this TV draws, while the lobby is up
+  clearTimeout(testTimer);
+  testTimer = setTimeout(() => { if (podium && !race) { podium.test(); $('size').dataset.gl = '3D'; } }, 1500);
+}
+
+function onEnd(m, wait = 1800) {
+  if (!race || (podium && podium.on)) return;
   const rows = m.rows.slice().sort((a, b) => (a[1] || 99) - (b[1] || 99));
   const win = rows[0] && race.byId[rows[0][0]];
   const shown = race;
+  race.end = m;
+  if (podiumFor(m, rows)) return;
   setTimeout(() => {
     if (race !== shown) return;
     $('winName').textContent = win ? win.n : '';
@@ -535,7 +663,7 @@ function onEnd(m) {
       list.appendChild(d);
     }
     show('results');
-  }, 1800);
+  }, wait);
 }
 
 // ------------------------------------------------------------- drawing
@@ -581,7 +709,7 @@ function draw(now) {
   requestAnimationFrame(draw);
   const dt = Math.min(0.1, (now - lastNow) / 1000);
   lastNow = now;
-  if (!race) return;
+  if (!race || !$('podium').classList.contains('hidden')) return;
   const cars = carsAt(now);
   const cv = $('cars');
   const ctx = cv.getContext('2d');
@@ -691,8 +819,9 @@ function lum(hex) {
 function feed(m) {
   if (!m || typeof m !== 'object') return;
   switch (m.t) {
-    case 'hello': if (!race) show('idle'); break;
+    case 'hello': if (!race) show('idle'); tellCaps(); break;
     case 'img': onImg(m); break;
+    case 'bin': { const b = whole(m); if (b && podium) { podium.addCar(m.k.slice(2), b); testSoon(); } break; }
     case 'lobby': race = null; onLobby(m); break;
     case 'chat': onChat(m); break;
     case 'lcd': onLobbyCount(m); break;
@@ -703,13 +832,19 @@ function feed(m) {
     case 'b': onBoard(m); break;
     case 'cd': onCount(m); break;
     case 'end': onEnd(m); break;
-    case 'bye': race = null; clearCount(); onMusic({}); show('idle'); break;
+    case 'bye': demoing = 0; race = null; clearCount(); onMusic({}); show('idle'); break;
   }
 }
-window.gtTv = { feed, images };
+window.gtTv = { feed, images, get podium() { return podium; } };
+
+// Tells the phone what this page can do, so it sends the cars in 3D (an
+// older game does not ask and just goes on as before).
+let say = () => {}, capsReady = false;
+function tellCaps() { if (capsReady) say({ t: 'caps', v: 2, pod: podium ? podium.kind : 0 }); }
 
 fit();
 requestAnimationFrame(draw);
+loadPodium().catch((e) => console.log('podium: ' + (e && e.message))).then(() => { capsReady = true; tellCaps(); window.ready = true; });
 
 if (/[?&]dev\b/.test(location.search)) {
   show('idle');
@@ -729,8 +864,9 @@ if (/[?&]dev\b/.test(location.search)) {
     });
     // Everyone left: back to the waiting screen.
     ctx.addEventListener(cast.framework.system.EventType.SENDER_DISCONNECTED, () => {
-      if (ctx.getSenders().length === 0) { race = null; clearCount(); onMusic({}); show('idle'); }
+      if (ctx.getSenders().length === 0) { demoing = 0; race = null; clearCount(); onMusic({}); show('idle'); }
     });
+    say = (d) => { try { if (ctx.getSenders().length) ctx.sendCustomMessage(NS, undefined, d); } catch (_) {} };
     ctx.start(opts);
   };
   document.head.appendChild(s);
