@@ -15,6 +15,9 @@ const GtPodium = (() => {
   // and when it gives up the sharp words.
   const SMOOTH = 28, SLOW = 36, SLOWEST = 48;
   let wide = 1920, top = 1, trial = [], again = true; // top: the best size it may still try
+  // Every show finds its own size, because one big car is drawn quicker than
+  // three. own: size and top per show; from: where a new one starts.
+  let from = null; const own = [];
   let stage = null, flat = null, level = 1, tested = 0, cv, box, veil, music, changed, serial = 0, run = null;
   const cars = {}; // key -> { bytes, tex, body }
 
@@ -43,7 +46,7 @@ const GtPodium = (() => {
       e.preventDefault(); const was = run; stop();
       // The first time it may have been too much for the TV's memory: once
       // more with a smaller canvas. After that: pictures.
-      if (again) { again = false; console.log('podium: 3D went away, once more'); wide = 1280; top = Math.max(level, SMALL - 2); anew(top, one); } else goFlat('3D went away');
+      if (again) { again = false; console.log('podium: 3D went away, once more'); wide = 1280; top = Math.max(level, SMALL - 2); from = [top, top]; own.length = 0; anew(top, one); } else goFlat('3D went away');
       changed(); if (was) opts.lost();
     });
   }
@@ -116,7 +119,7 @@ const GtPodium = (() => {
       size(l); top = Math.max(1, l - 2); // in a show it may turn out to be quicker
       trial = [a, b, high]; if (l === LAST) trial.push(at(LAST));
     }
-    s.done();
+    from = [level, top]; s.done();
     if (trial[3] > 90) { goFlat('too slow, ' + Math.round(trial[3]) + ' ms'); if (changed) changed(); }
     return tested;
   }
@@ -174,7 +177,7 @@ const GtPodium = (() => {
   // nothing has to be made while it plays.
   function build(r) {
     if (r.show) r.show.done();
-    if (stage) stage.fxK = LEVELS[level][1];
+    if (stage) { if (from) [level, top] = own[r.i] || from; size(level); stage.fxK = LEVELS[level][1]; }
     const S = (stage ? SHOWS : [FlatA, FlatB, FlatC, FlatD])[r.i]; r.show = new S(stage || flat, r.data, box); r.len = S.len;
     r.show.init(); paint(r.show, S.len * .6); r.show.page(0); if (stage) stage.gl.finish(); paint(r.show, 0);
     prepare(r.data.top.slice(0, 1), r.i); for (const [p] of HELLO[r.i]) if (r.data.top[p]) sound('blip_' + model(r.data.top[p])).catch(() => {});
@@ -183,7 +186,7 @@ const GtPodium = (() => {
     let lag = 0; const g = r.gain * (r.n ? .5 : 1);
     r.t0s = 0;
     if (ac) { if (ac.state !== 'running') ac.resume().catch(() => {}); lag = Math.min(.3, ac.outputLatency || ac.baseLatency || 0); r.t0s = ac.currentTime + .03; }
-    r.t0 = performance.now() + (ac ? 30 + lag * 1000 : 0); r.slow = 0; r.seen = 0; r.last = 0;
+    r.t0 = performance.now() + (ac ? 30 + lag * 1000 : 0); r.slow = r.seen = r.last = r.was = 0;
     if (ac) {
       play('bed_' + LETTER[r.i], r.t0s, 0, .95 * g, r); play(LETTER[r.i] + '_' + model(r.data.top[0]), r.t0s, 0, .86 * g, r);
       for (const [p, at, v] of HELLO[r.i]) if (r.data.top[p]) play('blip_' + model(r.data.top[p]), r.t0s, at, v * g, r);
@@ -197,11 +200,14 @@ const GtPodium = (() => {
     requestAnimationFrame((t) => frame(r, t));
     if (r.wait) return;
     const t = Math.max(0, (now - r.t0) / 1000);
-    // Too slow for this TV: a smaller scene. Time to spare: a sharper one.
+    // Too slow for this TV: a smaller scene. Time to spare: a sharper one, and
+    // back again if that is not as smooth.
     if (r.last && t > .6) { // the first moment is never smooth
       const dt = now - r.last; r.seen++; r.slow += (Math.min(dt, 250) - r.slow) / Math.min(r.seen, 30); r.ms = r.slow;
-      if (stage && r.seen > 40 && r.slow > (level < SMALL ? SLOW : SLOWEST) && level < LAST) { size(level + 1); top = level; r.seen = r.slow = 0; }
-      else if (stage && r.seen > 90 && r.slow < 22 && level > top) { size(level - 1); r.seen = r.slow = 0; }
+      const turn = (l) => { size(l); own[r.i] = [level, top]; r.seen = r.slow = 0; }, late = r.seen > 40 && r.slow > (level < SMALL ? SLOW : SLOWEST);
+      if (stage && level < LAST && (late || (r.was && level < SMALL && r.seen > 40 && r.slow > r.was * 1.1))) {
+        top = level + 1; r.was = 0; turn(top); if (late && from) from = [Math.max(from[0], level), Math.max(from[1], level - 1)];
+      } else if (stage && r.seen > 90 && r.slow < 20.5 && level > top) { r.was = Math.min(r.was || 99, r.slow); turn(level - 1); }
     }
     r.last = now;
     paint(r.show, t); r.show.page(t);
@@ -224,7 +230,7 @@ const GtPodium = (() => {
   // For the small line of the try-out.
   function info() {
     const r = run, e = stage && stage.gl.getExtension('WEBGL_debug_renderer_info'), c = e ? String(stage.gl.getParameter(e.UNMASKED_RENDERER_WEBGL)) : '';
-    return [kind() === 3 ? '3D' : 'PICTURES', r && r.ms ? Math.round(1000 / r.ms) + ' fps' : '', stage ? `${stage.w}x${stage.h} on ${cv.width}x${cv.height}` : `${cv.width}x${cv.height}`, `test ${[tested, ...trial].map((x) => Math.round(x)).join(' ')} ms`, (c.match(/(Mali|PowerVR|Adreno|Vivante|Immortalis|VideoCore|SwiftShader)[^,()]*/i) || [''])[0].trim(), 'sound ' + (ac ? ac.state : 'off')].filter(Boolean).join(' · ');
+    return [kind() === 3 ? '3D' : 'PICTURES', r && r.ms ? Math.round(1000 / r.ms) + ' fps' : '', stage ? `${stage.w}x${stage.h} on ${cv.width}x${cv.height}` : `${cv.width}x${cv.height}`, `test ${[tested, ...trial].map((x) => Math.round(x)).join(' ')} ms`, stage ? 'WebGL ' + (stage.two ? 2 : 1) : '', (c.match(/(Mali|PowerVR|Adreno|Vivante|Immortalis|VideoCore|SwiftShader)[^,()]*/i) || [''])[0].trim(), 'sound ' + (ac ? ac.state : 'off')].filter(Boolean).join(' · ');
   }
 
   return { init, addCar, addPaint, addPhoto, hasCar, test, prepare, start, stop, size, info, paint: (t) => run && paint(run.show, t), get kind() { return kind(); }, set hold(v) { hold = v; },

@@ -91,20 +91,21 @@ varying vec3 vN, vW; varying vec4 vC; varying vec2 vU; varying vec4 vA, vB; vary
 uniform sampler2D uTex; uniform vec3 uEye, uKey, uKeyC, uRim, uRimC, uRim2, uRim2C, uAmb, uWarm;
 uniform float uAo, uLit, uEnv, uMirror, uGlow; uniform vec4 uGleam;
 float sm(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0., 1.); return t * t * (3. - 2. * t); }
-// What a reflected ray sees: the garage's showroom, with the podium's warm lights.
-vec3 env(vec3 r) {
-  if (r.y < -.02) {
-    float k = sm(-.02, -.4, r.y);
-    return mix(vec3(.227, .255, .314) + uWarm * .10, vec3(.055, .063, .082), k);
-  }
+// What a reflected ray sees: the garage's showroom, with the podium's warm
+// lights. d is how much of it one point of the screen takes in: where that is
+// more than the bright line of the horizon, the line gets wider and fainter
+// instead of breaking up into dots.
+vec3 env(vec3 r, vec2 d) {
+  vec3 low = mix(vec3(.227, .255, .314) + uWarm * .10, vec3(.055, .063, .082), sm(-.02, -.4, r.y));
   float v = .16 + .1 * (1. - r.y);
-  v += .85 * (1. - sm(0., .07, r.y));
-  float strip = sm(.55, .95, abs(cos(r.x * 6.))) * sm(.45, .6, r.y);
+  v += .85 * (1. - sm(-d.y, .07 + d.y, r.y)) * .09 / (.09 + d.y);
+  float strip = mix(sm(.55, .95, abs(cos(r.x * 6.))), .4, min(d.x * 2., 1.)) * sm(.45, .6, r.y);
   v += .95 * strip;
   v += .5 * sm(.68, .9, r.y) * (1. - sm(.2, .5, abs(r.z)));
   v = clamp(v, 0., 1.);
   vec3 c = v * vec3(.96, .98, 1.);
-  return mix(c, c * (vec3(1.) + uWarm * .22), .8);
+  c = mix(c, c * (vec3(1.) + uWarm * .22), .8);
+  return mix(low, c, sm(-.02 - d.y, -.02 + d.y, r.y));
 }
 void main() {
   vec3 tx = texture2D(uTex, vU).rgb;
@@ -120,7 +121,7 @@ void main() {
   float g = vK.x * q * .55;
   c += (vec3(.95, .88, 1.) - c) * g;
   float fr = vB.x + (vB.y - vB.x) * q * q * q * q;
-  vec3 e = env(reflect(-v, n)) * uEnv;
+  vec3 r = reflect(-v, n), e = env(r, max(fwidth(r.xy), .001)) * uEnv;
   e = mix(e, clamp(e * base * max(vB.w, 1.), 0., 1.), step(.5, vB.w));
   c = mix(c, e, fr);
   float ndh = max(0., dot(n, normalize(l + v)));
@@ -316,7 +317,7 @@ const MAT = [
   [.6, .3, 0, 1, 0, 0, 0, 0], [.34, .78, 1.2, 36, .1, .6, 1, 1], [.4, .7, 1, 60, .08, .6, 1, 0],
   [.12, .2, 1.4, 90, .75, .95, 0, 1.25], [.42, .7, .07, 8, 0, .08, 0, 0],
 ];
-const MATN = { paint: 0, glass: 1, rubber: 2, metal: 3, trim: 4, emissive: 5, chassis: 6, metallic: 7, pearl: 8, chrome: 9, matte: 10 };
+const MATN = { paint: 0, glass: 1, rubber: 2, metal: 3, trim: 4, emissive: 5, chassis: 6, metallic: 7, pearl: 8, chrome: 9, matte: 10 }, GLOSSY = [0, 7, 8, 9];
 
 const QI = [0, 1, 2, 0, 2, 3], SCREEN = new Float32Array([2 / 1920, 0, 0, 0, 0, -2 / 1080, 0, 0, 0, 0, 1, 0, -1, 1, 0, 1]);
 const FULL = new Float32Array([-1, -1, 0, 0, 0, 1, -1, 0, 1, 0, 1, 1, 0, 1, 1, -1, -1, 0, 0, 0, 1, 1, 0, 1, 1, -1, 1, 0, 0, 1]);
@@ -336,7 +337,7 @@ class Stage {
     if (!gl) throw new Error('no webgl');
     if (!this.two && !gl.getExtension('OES_standard_derivatives')) throw new Error('no derivatives');
     const p = (v, f) => this.prog(v, f);
-    this.solid = p(SOLID_V, SOLID_F);
+    this.solid = p(SOLID_V, DERIV + SOLID_F);
     this.decal = p(QUAD_V, DECAL_F);
     this.sprite = p(SPRITE_V, SPRITE_F);
     this.backP = p(QUAD_V, BACK_F);
@@ -589,6 +590,11 @@ class Stage {
       for (let c = 0; c < 20; c++) for (let i = 0, q = c, x = 0; i < nv; i++, q += 20) v[q] = x = (x + bytes[at++]) & 255;
       for (let i = 0, x = 0; i < ni; i++) ix[i] = x = (x + (bytes[at + i] | bytes[at + ni + i] << 8)) & 65535;
       at += ni * 2;
+      if (name === 'body') { // A window's frame is narrower than the net of the model: where paint meets glass the point between them gets the frame's dull shine, or it gleams in patches.
+        const near = new Uint8Array(nv), glass = (i) => v[i * 20 + 6] === MATN.glass;
+        for (let i = 0; i < ni; i += 3) if (glass(ix[i]) || glass(ix[i + 1]) || glass(ix[i + 2])) near[ix[i]] = near[ix[i + 1]] = near[ix[i + 2]] = 1;
+        for (let i = 0; i < nv; i++) if (near[i] && GLOSSY.includes(v[i * 20 + 6])) v[i * 20 + 6] = MATN.trim;
+      }
       for (let i = 0; i < nv; i++) car.top = Math.max(car.top, i16[i * 10 + 1] / 128); // how tall it is
       if (name === 'body') for (let i = 0; i < nv; i++) { // where its lamps are
         const o = i * 20; if (v[o + 6] !== 5) continue;
